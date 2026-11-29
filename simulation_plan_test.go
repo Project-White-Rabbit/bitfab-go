@@ -2,10 +2,13 @@ package bitfab
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"reflect"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -987,4 +990,82 @@ func TestSimulationPlan_CaptureOffReadsDuringReplay(t *testing.T) {
 	if requests.Load() == 0 {
 		t.Fatal("replay did not read the simulation plan while capture is off")
 	}
+}
+
+func TestSimulationPlan_CompletionCarriesSpanTreeCountingCaptureOffDrops(t *testing.T) {
+	c, requests := subtreeClient(t)
+	loadContentOffPlan(t, c, map[string][]string{"support-agent": {"lookup"}})
+	lookup := func(ctx context.Context, id int, query struct{ Text string }) string {
+		result, _ := c.Span(ctx, "support-agent", func(context.Context) (any, error) {
+			return fmt.Sprintf("%d:%s", id, query.Text), nil
+		}, WithName("lookup"), WithInput(id, query))
+		return result.(string)
+	}
+	format := func(ctx context.Context, parts []string) map[string]any {
+		result, _ := c.Span(ctx, "support-agent", func(context.Context) (any, error) {
+			return map[string]any{"text": strings.Join(parts, ",")}, nil
+		}, WithName("format"), WithInput(parts))
+		return result.(map[string]any)
+	}
+	result, err := c.Span(context.Background(), "support-agent", func(ctx context.Context) (any, error) {
+		var parts []string
+		for _, id := range []int{1, 2, 3} {
+			parts = append(parts, lookup(ctx, id, struct{ Text string }{"q"}))
+		}
+		return format(ctx, parts), nil
+	}, WithName("root"))
+	if err != nil || result.(map[string]any)["text"] != "1:q,2:q,3:q" {
+		t.Fatalf("result = %v, %v", result, err)
+	}
+	if !c.FlushTraces(time.Second) {
+		t.Fatal("flush")
+	}
+	sent := requests()
+	if byName := sentSpansByName(sent); len(byName["lookup"]) != 0 || len(byName["format"]) != 1 || len(byName["root"]) != 1 {
+		t.Fatalf("spans = %#v", byName)
+	}
+	var completions []map[string]any
+	for _, request := range sent {
+		if _, hidden := request[spanShapeField]; hidden {
+			t.Fatalf("span shape was sent: %#v", request)
+		}
+		if request["expectedSpanCount"] != nil {
+			completions = append(completions, request)
+		}
+	}
+	if len(completions) != 1 || completions[0]["expectedSpanCount"] != float64(2) {
+		t.Fatalf("completions = %#v", completions)
+	}
+	encoded, err := json.Marshal(completions[0]["spanTree"])
+	if err != nil {
+		t.Fatal(err)
+	}
+	stringType, objectType := "string", "object"
+	want := spanTree{
+		SpanCount: 5,
+		Nodes: []spanTreeSummaryNode{
+			{Name: "lookup", ParentNames: []string{"root"}, Calls: 3, SentCalls: 0, ParameterTypes: []string{"number", "object"}, OutputType: &stringType},
+			{Name: "format", ParentNames: []string{"root"}, Calls: 1, SentCalls: 1, ParameterTypes: []string{"array"}, OutputType: &objectType},
+			{Name: "root", ParentNames: []string{}, Calls: 1, SentCalls: 1, ParameterTypes: []string{}, OutputType: &objectType},
+		},
+	}
+	var got spanTree
+	if err := json.Unmarshal(encoded, &got); err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("span tree = %s, want %#v", encoded, want)
+	}
+}
+
+func sentSpanRequestsNamed(requests []map[string]any, name string) []map[string]any {
+	var named []map[string]any
+	for _, request := range requests {
+		raw, _ := request["rawSpan"].(map[string]any)
+		data, _ := raw["span_data"].(map[string]any)
+		if data["name"] == name {
+			named = append(named, request)
+		}
+	}
+	return named
 }

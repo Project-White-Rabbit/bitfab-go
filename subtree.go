@@ -382,7 +382,7 @@ func (r *autoRecord) finish(output any, err error) {
 			if r.exportParentID != "" {
 				raw["parent_id"] = r.exportParentID
 			}
-			payload := map[string]any{"id": r.id, "traceId": root.traceID, "type": "sdk-function", "source": "go-sdk-function", "sourceTraceId": root.traceID, "traceFunctionKey": root.key, "rootTraceFunctionKey": root.key, "rawSpan": raw}
+			payload := map[string]any{"id": r.id, "traceId": root.traceID, "type": "sdk-function", "source": "go-sdk-function", "sourceTraceId": root.traceID, "traceFunctionKey": root.key, "rootTraceFunctionKey": root.key, "rawSpan": raw, spanShapeField: spanShapeOf(r.input, output)}
 			if replay := currentReplayContext(root.ctx); replay != nil && replay.inputSourceSpanID != "" {
 				raw["input_source_span_id"] = replay.inputSourceSpanID
 			}

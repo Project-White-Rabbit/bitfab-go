@@ -391,6 +391,7 @@ type spanConfig struct {
 	spanType                   string
 	functionName               string
 	input                      any
+	inputArgs                  []any
 	captureWhen                CaptureWhen
 	mockOnReplay               bool
 	replayReusable             bool
@@ -422,6 +423,7 @@ func WithFunctionName(name string) SpanOption {
 // are stored as a slice.
 func WithInput(args ...any) SpanOption {
 	return func(c *spanConfig) {
+		c.inputArgs = args
 		if len(args) == 1 {
 			c.input = args[0]
 		} else {
@@ -677,6 +679,7 @@ func (c *Client) Span(ctx context.Context, traceFunctionKey string, fn SpanFunc,
 					"sourceTraceId":    id.traceID,
 					"traceFunctionKey": traceFunctionKey,
 					"rawSpan":          rawSpan,
+					spanShapeField:     spanShapeOf(cfg.inputArgs, recordedResult),
 				}
 				if replay != nil && replay.experimentID != "" {
 					setExperimentIDKeys(payload, replay.experimentID)
@@ -970,6 +973,7 @@ type ActiveSpan struct {
 	startedAt                     string
 	cfg                           spanConfig
 	input                         any
+	inputArgs                     []any
 	output                        any
 	spanErr                       error
 	contexts                      []ContextEntry
@@ -988,6 +992,7 @@ func (s *ActiveSpan) SetInput(args ...any) {
 	if s == nil {
 		return
 	}
+	s.inputArgs = args
 	if len(args) == 1 {
 		s.input = args[0]
 	} else {
@@ -1121,6 +1126,7 @@ func (s *ActiveSpan) End() {
 					"sourceTraceId":    s.traceID,
 					"traceFunctionKey": s.traceFunctionKey,
 					"rawSpan":          rawSpan,
+					spanShapeField:     spanShapeOf(s.inputArgs, recordedOutput),
 				}
 				if s.experimentID != "" {
 					setExperimentIDKeys(payload, s.experimentID)

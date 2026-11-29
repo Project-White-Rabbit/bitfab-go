@@ -20,6 +20,7 @@ var carrierSubmissionSequence atomic.Uint64
 
 type httpClient struct {
 	traceCompletion traceCompletion
+	spanTree        spanTreeRecorder
 	apiKey          string
 	apiKeyFunc      func() string
 	simulationPlan  *simulationPlan
@@ -395,6 +396,7 @@ func (h *httpClient) sendSpanPayloadWithPlanPolicy(payload map[string]any, polic
 		cloned["rawSpan"] = clonedRaw
 		payload = cloned
 	}
+	payload, treeRef := h.recordSpanTree(payload)
 	h.simulationPlan.sendSpan(payload, policy, func(record map[string]any) {
 		ref := carrierRefForPayload(record)
 		if ref != nil && ref.spanID != "" {
@@ -403,10 +405,36 @@ func (h *httpClient) sendSpanPayloadWithPlanPolicy(payload map[string]any, polic
 		h.recordSubmittedCarrier(ref)
 		h.submit(operationSpan, record, carrierMeta{ref: ref}, extraDropped...)
 	}, func() {
+		if treeRef != nil {
+			h.spanTree.drop(treeRef.traceID, treeRef.spanID)
+		}
 		if ref := carrierRefForPayload(payload); ref != nil {
 			h.traceCompletion.forget(ref.traceID, ref.spanID)
 		}
 	})
+}
+
+func (h *httpClient) recordSpanTree(payload map[string]any) (map[string]any, *carrierRef) {
+	var ref *carrierRef
+	rawSpan, _ := payload["rawSpan"].(map[string]any)
+	if spanID, _ := rawSpan["id"].(string); spanID != "" {
+		if traceRef := carrierRefForPayload(payload); traceRef != nil {
+			if recorded, ok := recordedSpanOf(payload, traceRef.traceID, spanID); ok {
+				h.spanTree.record(recorded)
+				ref = &carrierRef{traceID: traceRef.traceID, spanID: spanID}
+			}
+		}
+	}
+	if _, hasShape := payload[spanShapeField]; !hasShape {
+		return payload, ref
+	}
+	stripped := make(map[string]any, len(payload))
+	for key, value := range payload {
+		if key != spanShapeField {
+			stripped[key] = value
+		}
+	}
+	return stripped, ref
 }
 
 func carrierRefForPayload(payload map[string]any) *carrierRef {
@@ -590,6 +618,13 @@ func (h *httpClient) sendTracePayload(payload map[string]any) {
 				counted[key] = value
 			}
 			counted["expectedSpanCount"] = count
+			if record["dropped"] != true {
+				traceFunctionKey, _ := record["traceFunctionKey"].(string)
+				if tree := h.spanTree.takeToSend(ref.traceID, traceFunctionKey, time.Now()); tree != nil {
+					counted["spanTree"] = tree
+				}
+			}
+			h.spanTree.forget(ref.traceID)
 			h.recordSubmittedCarrier(ref)
 			h.submit(operationTrace, counted, carrierMeta{ref: ref})
 		}, record["dropped"] == true)
