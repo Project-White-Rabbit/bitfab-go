@@ -1425,3 +1425,24 @@ func TestSubtree_EachLimitWarnsOncePerTraceKey(t *testing.T) {
 		})
 	}
 }
+
+func TestMixedTracingErrorRemediesNeverRecommendSpan(t *testing.T) {
+	cases := map[string]string{
+		"span":  "configure the function with Client.Node instead",
+		"trace": "Make the caller a Client.Trace root as well",
+		"node":  "Make the caller a Client.Trace root",
+	}
+	for entered, remedy := range cases {
+		active := "trace"
+		if entered != "span" {
+			active = "span"
+		}
+		message := (&MixedTracingError{Entered: entered, Active: active}).Error()
+		if !strings.HasPrefix(message, "bitfab: cannot enter "+entered+" instrumentation inside "+active+" instrumentation. ") {
+			t.Fatalf("%s: message=%q", entered, message)
+		}
+		if !strings.Contains(message, remedy) || !strings.Contains(message, "Span and Start are deprecated") {
+			t.Fatalf("%s: message=%q", entered, message)
+		}
+	}
+}

@@ -520,6 +520,14 @@ func normalizeCaptureWhen(captureWhen CaptureWhen, traceFunctionKey string) Capt
 // The return value of fn is automatically captured as the span output.
 // Use WithInput to capture input data.
 // If fn returns an error, it is captured in the span data and returned to the caller.
+//
+// Deprecated: Use Trace, which records its root and every first-party call
+// beneath it, and Node for a call that needs its own name, type, or replay
+// policy. Trace discovers those calls only in code built, run, or tested
+// through bitfab-instrument; under a plain go build, go run, or go test it
+// records its root alone. Span keeps working and nothing warns at runtime.
+// It cannot be mixed with Trace in one call stack: Span beneath a Trace root,
+// or Trace beneath a Span, returns a *MixedTracingError without running fn.
 func (c *Client) Span(ctx context.Context, traceFunctionKey string, fn SpanFunc, opts ...SpanOption) (any, error) {
 	if !c.shouldRecord(ctx) {
 		return fn(ctx)
@@ -779,7 +787,13 @@ func (c *Client) beginSpan(ctx context.Context) (id spanIdentity, ok bool) {
 // Use defer span.End() to complete the span. Use SetInput, SetOutput, and SetError
 // to record data on the span.
 //
-// This is the recommended way to instrument existing functions without restructuring them.
+// Deprecated: Use Trace, which records its root and every first-party call
+// beneath it, and Node for a call that needs its own name, type, or replay
+// policy. Trace discovers those calls only in code built, run, or tested
+// through bitfab-instrument; under a plain go build, go run, or go test it
+// records its root alone. Start keeps working and nothing warns at runtime.
+// It cannot be mixed with Trace in one call stack: Start beneath a Trace root
+// panics with a *MixedTracingError, and Trace beneath a Start span returns one.
 func (c *Client) Start(ctx context.Context, traceFunctionKey string, spanName string, opts ...SpanOption) (context.Context, *ActiveSpan) {
 	if err := checkMixedAutoSpan(ctx); err != nil {
 		panic(err)
@@ -908,8 +922,9 @@ func (c *Client) Close(timeout time.Duration) bool {
 	return settled && closed
 }
 
-// GetFunction returns a Function bound to the given traceFunctionKey.
-// This provides a fluent API for creating multiple spans under the same key.
+// GetFunction returns a Function bound to the given traceFunctionKey, for
+// replaying that key with Replay and BindReplay. Its Span and Start methods are
+// deprecated; record new code with Trace.
 func (c *Client) GetFunction(traceFunctionKey string) *Function {
 	c.httpClient.simulationPlan.refreshFor(context.Background())
 	return &Function{
@@ -943,18 +958,35 @@ func (c *Client) registeredMockOverrides() []MockOverride {
 	return append([]MockOverride(nil), c.mockOverrides...)
 }
 
-// Function is a helper that binds a traceFunctionKey for repeated span creation.
+// Function binds a traceFunctionKey for replay and for the deprecated Span and
+// Start methods.
 type Function struct {
 	client           *Client
 	traceFunctionKey string
 }
 
 // Span executes fn inside a traced span using this Function's traceFunctionKey.
+//
+// Deprecated: Use Trace, which records its root and every first-party call
+// beneath it, and Node for a call that needs its own name, type, or replay
+// policy. Trace discovers those calls only in code built, run, or tested
+// through bitfab-instrument; under a plain go build, go run, or go test it
+// records its root alone. Span keeps working and nothing warns at runtime.
+// It cannot be mixed with Trace in one call stack: Span beneath a Trace root,
+// or Trace beneath a Span, returns a *MixedTracingError without running fn.
 func (f *Function) Span(ctx context.Context, fn SpanFunc, opts ...SpanOption) (any, error) {
 	return f.client.Span(ctx, f.traceFunctionKey, fn, opts...)
 }
 
 // Start begins a new span using this Function's traceFunctionKey.
+//
+// Deprecated: Use Trace, which records its root and every first-party call
+// beneath it, and Node for a call that needs its own name, type, or replay
+// policy. Trace discovers those calls only in code built, run, or tested
+// through bitfab-instrument; under a plain go build, go run, or go test it
+// records its root alone. Start keeps working and nothing warns at runtime.
+// It cannot be mixed with Trace in one call stack: Start beneath a Trace root
+// panics with a *MixedTracingError, and Trace beneath a Start span returns one.
 func (f *Function) Start(ctx context.Context, spanName string, opts ...SpanOption) (context.Context, *ActiveSpan) {
 	return f.client.Start(ctx, f.traceFunctionKey, spanName, opts...)
 }

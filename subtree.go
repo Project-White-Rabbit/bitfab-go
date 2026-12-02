@@ -65,8 +65,18 @@ type NodeOptions struct {
 // MixedTracingError prevents combining opt-in spans and automatic subtrees.
 type MixedTracingError struct{ Entered, Active string }
 
+var mixedTracingRemedies = map[string]string{
+	"span":  "Inside a Trace subtree, configure the function with Client.Node instead; opt-in Span and Start are deprecated.",
+	"trace": "Make the caller a Client.Trace root as well; opt-in Span and Start are deprecated.",
+	"node":  "Client.Node only takes effect beneath Client.Trace. Make the caller a Client.Trace root; opt-in Span and Start are deprecated.",
+}
+
 func (e *MixedTracingError) Error() string {
-	return fmt.Sprintf("bitfab: cannot enter %s instrumentation inside %s instrumentation", e.Entered, e.Active)
+	message := fmt.Sprintf("bitfab: cannot enter %s instrumentation inside %s instrumentation", e.Entered, e.Active)
+	if remedy, ok := mixedTracingRemedies[e.Entered]; ok {
+		return message + ". " + remedy
+	}
+	return message
 }
 
 func normalizeAutoSymbol(s string) string {
@@ -527,9 +537,15 @@ func (c *Client) waitAutoFinalizers(timeout time.Duration) bool {
 	}
 }
 
-// Trace captures calls to first-party functions compiled with bitfab-instrument.
-// Nested Trace invocations create linked independent roots except during replay
-// and seed, where they remain in the item-owned trace.
+// Trace is the recommended way to instrument a workflow. It records fn as the
+// root of a trace and every first-party call beneath it, up to the TraceOptions
+// limits, unless Exclude or a Node with Capture=false leaves it out. Calls
+// beneath the root are discovered only in code built, run, or tested through
+// bitfab-instrument; under a plain go build, go run, or go test, Trace records
+// its root alone. Use Node for a call that needs its own name, type, or replay
+// policy. Nested Trace invocations create linked
+// independent roots except during replay and seed, where they remain in the
+// item-owned trace.
 func (c *Client) Trace(ctx context.Context, key string, fn SpanFunc, opts TraceOptions) (result any, err error) {
 	if fn == nil {
 		return nil, fmt.Errorf("bitfab: Trace requires a function")
