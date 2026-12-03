@@ -9,25 +9,25 @@ import (
 	"time"
 )
 
-func runScenarioTestFunction(_ context.Context, name string, count int) (string, error) {
+func runScenariosTestFunction(_ context.Context, name string, count int) (string, error) {
 	return fmt.Sprintf("%s:%d", name, count), nil
 }
 
-func TestClientRunScenarioRunsTheSameReplay(t *testing.T) {
+func TestClientRunScenariosRunsTheSameReplay(t *testing.T) {
 	state := &replayTestServerState{}
 	server := newLegacyCarrierServer(t, replayTestHandler(t, state, replayItems()))
 	defer server.Close()
 	client := newTestClient(server.URL)
 	defer client.Close(5 * time.Second)
 
-	result, err := client.RunScenario(
+	result, err := client.RunScenarios(
 		context.Background(),
 		"typed-workflow",
-		runScenarioTestFunction,
+		runScenariosTestFunction,
 		&ReplayOptions{CodeChange: CodeChangeSkip, ExperimentGroupID: "group-1", Limit: 2},
 	)
 	if err != nil {
-		t.Fatalf("RunScenario returned error: %v", err)
+		t.Fatalf("RunScenarios returned error: %v", err)
 	}
 	if got, want := []any{result.Items[0].Result, result.Items[1].Result}, []any{"alpha:2", "beta:3"}; !reflect.DeepEqual(got, want) {
 		t.Fatalf("results = %#v, want %#v", got, want)
@@ -42,32 +42,32 @@ func TestClientRunScenarioRunsTheSameReplay(t *testing.T) {
 	}
 }
 
-func TestFunctionRunScenarioRunsTheSameReplay(t *testing.T) {
+func TestFunctionRunScenariosRunsTheSameReplay(t *testing.T) {
 	state := &replayTestServerState{}
 	server := newLegacyCarrierServer(t, replayTestHandler(t, state, replayItems()))
 	defer server.Close()
 	client := newTestClient(server.URL)
 	defer client.Close(5 * time.Second)
 
-	result, err := client.GetFunction("typed-workflow").RunScenario(
+	result, err := client.GetFunction("typed-workflow").RunScenarios(
 		context.Background(),
-		runScenarioTestFunction,
+		runScenariosTestFunction,
 		&ReplayOptions{CodeChange: CodeChangeSkip, ExperimentGroupID: "group-1", Limit: 2},
 	)
 	if err != nil {
-		t.Fatalf("RunScenario returned error: %v", err)
+		t.Fatalf("RunScenarios returned error: %v", err)
 	}
 	if len(result.Items) != 2 || result.ExperimentID != "run-1" {
 		t.Fatalf("result = %#v", result)
 	}
 }
 
-func TestRunScenarioRefusesWhatReplayRefuses(t *testing.T) {
+func TestRunScenariosRefusesWhatReplayRefuses(t *testing.T) {
 	client := newTestClient("http://127.0.0.1:1")
 	defer client.Close(time.Second)
 
-	_, replayErr := client.Replay(context.Background(), "typed-workflow", runScenarioTestFunction, &ReplayOptions{})
-	_, scenarioErr := client.RunScenario(context.Background(), "typed-workflow", runScenarioTestFunction, &ReplayOptions{})
+	_, replayErr := client.Replay(context.Background(), "typed-workflow", runScenariosTestFunction, &ReplayOptions{})
+	_, scenarioErr := client.RunScenarios(context.Background(), "typed-workflow", runScenariosTestFunction, &ReplayOptions{})
 	if replayErr == nil || scenarioErr == nil || replayErr.Error() != scenarioErr.Error() {
 		t.Fatalf("replay error = %v, run scenario error = %v", replayErr, scenarioErr)
 	}
@@ -77,7 +77,7 @@ func TestScenarioRegistryIsTheReplayRegistry(t *testing.T) {
 	registry := NewScenarioRegistry()
 	if err := registry.Register("checkout", ReplayRegistration{
 		Client:           newTestClient("http://127.0.0.1:1"),
-		Function:         runScenarioTestFunction,
+		Function:         runScenariosTestFunction,
 		TraceFunctionKey: "typed-workflow",
 	}); err != nil {
 		t.Fatalf("Register returned error: %v", err)
@@ -90,7 +90,7 @@ func TestScenarioRegistryIsTheReplayRegistry(t *testing.T) {
 	args := []string{"missing", "--code-change", "skip"}
 	var replayOut, replayErrOut, scenarioOut, scenarioErrOut bytes.Buffer
 	_, replayErr := RunReplayCLI(context.Background(), registry, args, &replayOut, &replayErrOut)
-	_, scenarioErr := RunScenarioCLI(context.Background(), registry, args, &scenarioOut, &scenarioErrOut)
+	_, scenarioErr := RunScenariosCLI(context.Background(), registry, args, &scenarioOut, &scenarioErrOut)
 	if replayErr == nil || scenarioErr == nil || replayErr.Error() != scenarioErr.Error() {
 		t.Fatalf("replay CLI error = %v, run scenario CLI error = %v", replayErr, scenarioErr)
 	}
