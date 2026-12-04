@@ -206,6 +206,7 @@ var truncationLimitNames = []struct {
 type autoRecord struct {
 	interceptionOnly                                  bool
 	exportParentID                                    string
+	nearestCapturedAncestorID                         string
 	selectiveInput                                    string
 	selectiveConfig                                   spanConfig
 	root                                              *autoRoot
@@ -295,6 +296,10 @@ func (root *autoRoot) add(parent *autoRecord, depth int, name, kind, symbol stri
 		if parent.interceptionOnly {
 			r.exportParentID = parent.exportParentID
 		}
+		r.nearestCapturedAncestorID = parent.nearestCapturedAncestorID
+		if root.sendsOnCompletion(parent) {
+			r.nearestCapturedAncestorID = parent.id
+		}
 	}
 	if captured && !interceptionOnly {
 		root.capturedSubtreeCount++
@@ -307,6 +312,13 @@ func (root *autoRoot) addPayloadBytes(name string, bytes int) {
 	root.mu.Lock()
 	defer root.mu.Unlock()
 	root.payloadBytesByFunction[name] += bytes
+}
+
+func (root *autoRoot) sendsOnCompletion(r *autoRecord) bool {
+	if r.interceptionOnly {
+		return false
+	}
+	return r.planPolicy == simulationPlanIgnored || !root.client.httpClient.simulationPlan.dropsSpan(root.key, r.name, r.parentID == "")
 }
 
 func (root *autoRoot) recordTruncation() {
@@ -391,6 +403,9 @@ func (r *autoRecord) finish(output any, err error) {
 			raw := map[string]any{"id": r.id, "trace_id": root.traceID, "started_at": r.startedAt, "ended_at": nowISOTimestamp(), "span_data": data, "span_origin": MakeSpanOrigin("trace")}
 			if r.exportParentID != "" {
 				raw["parent_id"] = r.exportParentID
+			}
+			if r.nearestCapturedAncestorID != "" && r.nearestCapturedAncestorID != r.exportParentID {
+				raw["nearest_captured_ancestor_id"] = r.nearestCapturedAncestorID
 			}
 			payload := map[string]any{"id": r.id, "traceId": root.traceID, "type": "sdk-function", "source": "go-sdk-function", "sourceTraceId": root.traceID, "traceFunctionKey": root.key, "rootTraceFunctionKey": root.key, "rawSpan": raw, spanShapeField: spanShapeOf(r.input, output)}
 			if replay := currentReplayContext(root.ctx); replay != nil && replay.inputSourceSpanID != "" {

@@ -531,6 +531,83 @@ func TestSimulationPlan_SpanWhoseParentWasSentCarriesNoNearestCapturedAncestor(t
 	}
 }
 
+func autoCallChain(ctx context.Context, names ...string) {
+	if len(names) == 0 {
+		return
+	}
+	node := EnterAutoNode(ctx, names[0], names[0], nil, nil)
+	if node != nil {
+		defer node.End(nil)
+		ctx = node.Context()
+	}
+	autoCallChain(ctx, names[1:]...)
+}
+
+func tracedAutoChain(t *testing.T, off []string, names ...string) map[string]map[string]any {
+	t.Helper()
+	c, requests := subtreeClient(t)
+	loadContentOffPlan(t, c, map[string][]string{"orders": off})
+	_, err := c.Trace(context.Background(), "orders", func(ctx context.Context) (any, error) {
+		autoCallChain(ctx, names...)
+		return nil, nil
+	}, TraceOptions{Name: "process"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !c.FlushTraces(time.Second) {
+		t.Fatal("flush")
+	}
+	sent := map[string]map[string]any{}
+	for _, request := range requests() {
+		if raw, ok := request["rawSpan"].(map[string]any); ok {
+			name, _ := raw["span_data"].(map[string]any)["name"].(string)
+			sent[name] = raw
+		}
+	}
+	for _, name := range off {
+		if _, ok := sent[name]; ok {
+			t.Fatalf("%q was sent even though the plan turned its capture off", name)
+		}
+	}
+	return sent
+}
+
+func TestSubtree_CallUnderCaptureOffCallCarriesNearestCapturedAncestor(t *testing.T) {
+	sent := tracedAutoChain(t, []string{"helper"}, "kept", "helper", "leaf")
+	kept, leaf := sent["kept"], sent["leaf"]
+	if kept == nil || leaf == nil {
+		t.Fatalf("kept or leaf was not sent: %v", sent)
+	}
+	if leaf["parent_id"] == kept["id"] {
+		t.Error("leaf recorded kept as its parent; the recorded chain should be untouched")
+	}
+	if ancestor, _ := leaf["nearest_captured_ancestor_id"].(string); ancestor != kept["id"] {
+		t.Errorf("nearest_captured_ancestor_id = %q, want %q", ancestor, kept["id"])
+	}
+}
+
+func TestSubtree_CallWhoseParentIsKeptCarriesNoNearestCapturedAncestor(t *testing.T) {
+	sent := tracedAutoChain(t, []string{"helper"}, "kept", "leaf")
+	leaf := sent["leaf"]
+	if leaf == nil || leaf["parent_id"] != sent["kept"]["id"] {
+		t.Fatalf("leaf was not sent under kept: %v", sent)
+	}
+	if _, present := leaf["nearest_captured_ancestor_id"]; present {
+		t.Error("a call whose own parent was sent carried a nearest captured ancestor")
+	}
+}
+
+func TestSubtree_CallUnderOnlyCaptureOffCallsFallsBackToTheRoot(t *testing.T) {
+	sent := tracedAutoChain(t, []string{"helper", "inner"}, "helper", "inner", "leaf")
+	root, leaf := sent["process"], sent["leaf"]
+	if root == nil || leaf == nil {
+		t.Fatalf("root or leaf was not sent: %v", sent)
+	}
+	if ancestor, _ := leaf["nearest_captured_ancestor_id"].(string); ancestor != root["id"] {
+		t.Errorf("nearest_captured_ancestor_id = %q, want root %q", ancestor, root["id"])
+	}
+}
+
 func TestSimulationPlan_LoadedPlanNeverBuildsContentOffContent(t *testing.T) {
 	c, requests := subtreeClient(t)
 	loadContentOffPlan(t, c, map[string][]string{"planned": {"secret"}, "optin": {"secret-span", "secret-start"}, "managed": {"managed"}})
