@@ -786,10 +786,13 @@ func stampManagedAutoSpan(ctx context.Context, raw, payload map[string]any) {
 	}
 	managed.mu.Lock()
 	defer managed.mu.Unlock()
-	if managed.root == nil {
+	if raw["id"] != managed.spanID {
 		return
 	}
-	if raw["id"] != managed.spanID {
+	if managed.root == nil {
+		if managed.instrumentation != "" {
+			raw["span_origin"] = MakeSpanOrigin(managed.instrumentation)
+		}
 		return
 	}
 	data := make(map[string]any, len(managed.data)+1)
@@ -806,4 +809,17 @@ func stampManagedAutoSpan(ctx context.Context, raw, payload map[string]any) {
 	raw["span_data"] = data
 	raw["span_origin"] = MakeSpanOrigin("trace")
 	payload["rootTraceFunctionKey"] = managed.root.key
+}
+
+func claimReplayRoot(ctx context.Context, instrumentation string) {
+	managed, _ := ctx.Value(managedTraceRootKey{}).(*managedTraceRoot)
+	parent := currentSpan(ctx)
+	if managed == nil || parent == nil || currentReplayContext(ctx) == nil || !frameworkInstrumentation(instrumentation) {
+		return
+	}
+	managed.mu.Lock()
+	defer managed.mu.Unlock()
+	if managed.root == nil && managed.instrumentation == "" && managed.spanID == parent.spanID {
+		managed.instrumentation = instrumentation
+	}
 }

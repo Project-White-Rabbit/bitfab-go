@@ -11,12 +11,13 @@ type autoScopeContextKey struct{}
 type managedTraceRootKey struct{}
 
 type managedTraceRoot struct {
-	mu     sync.Mutex
-	root   *autoRoot
-	spanID string
-	data   map[string]any
-	output any
-	error  error
+	mu              sync.Mutex
+	root            *autoRoot
+	spanID          string
+	instrumentation string
+	data            map[string]any
+	output          any
+	error           error
 }
 
 func withManagedTraceRoot(ctx context.Context) context.Context {
