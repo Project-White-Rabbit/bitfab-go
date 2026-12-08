@@ -574,7 +574,7 @@ func (callable *replayCallable) invoke(ctx context.Context, inputs []any) (resul
 	for index := 0; index < fixed; index++ {
 		decoded, decodeErr := decodeReplayValue(inputs[index], callable.params[index])
 		if decodeErr != nil {
-			return nil, fmt.Errorf("input %d: %w", index, decodeErr)
+			return nil, replayDecodeError(index, callable.params[index], inputs[index], decodeErr)
 		}
 		args = append(args, decoded)
 	}
@@ -583,7 +583,7 @@ func (callable *replayCallable) invoke(ctx context.Context, inputs []any) (resul
 		for index := fixed; index < len(inputs); index++ {
 			decoded, decodeErr := decodeReplayValue(inputs[index], elementType)
 			if decodeErr != nil {
-				return nil, fmt.Errorf("input %d: %w", index, decodeErr)
+				return nil, replayDecodeError(index, elementType, inputs[index], decodeErr)
 			}
 			args = append(args, decoded)
 		}
@@ -1343,6 +1343,12 @@ func (c *Client) runReplayItem(
 	item.localTraceID = localTraceID
 	if traceErr != nil {
 		message := describeError(traceErr)
+		var placeholderErr *recordedPlaceholderError
+		if !errors.As(traceErr, &placeholderErr) {
+			if notes := callable.recordedPlaceholderNotes(inputs); notes != "" {
+				message += " " + notes
+			}
+		}
 		item.Error = &message
 		item.TraceError = traceErr
 	}
