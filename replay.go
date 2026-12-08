@@ -274,8 +274,7 @@ type ReplayOptions struct {
 	// is refused before any request is sent.
 	ExperimentGroupName string
 	// BaselineExperimentID is the earlier experiment this run is compared
-	// against. When unset, the first finished experiment in the run's group
-	// is the baseline, and without a group the original traces are. The
+	// against. When unset, the original traces are the baseline. The
 	// server refuses an experiment outside the caller's organization.
 	BaselineExperimentID string
 	// SkipExperimentGroup runs the replay without an experiment group, for
