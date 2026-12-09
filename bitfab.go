@@ -152,6 +152,9 @@ type Client struct {
 	//
 	// Deprecated: Use Categories instead.
 	AssertionCategories *CategoriesClient
+	// Properties defines the metric and classification properties a trace
+	// function's traces can hold. Values are saved on Traces.
+	Properties *PropertiesClient
 	// OrganizationMembers reads the people in the API key's organization.
 	OrganizationMembers *OrganizationMembersClient
 	// Traces searches traces and reads or writes their assertions.
@@ -301,6 +304,7 @@ func NewClient(apiKey string, opts ...Option) *Client {
 	c.Datasets = &DatasetsClient{httpClient: c.httpClient}
 	c.Categories = &CategoriesClient{httpClient: c.httpClient}
 	c.AssertionCategories = c.Categories
+	c.Properties = &PropertiesClient{httpClient: c.httpClient}
 	c.OrganizationMembers = &OrganizationMembersClient{httpClient: c.httpClient}
 	c.Traces = &TracesClient{httpClient: c.httpClient}
 	c.Spans = &SpansClient{httpClient: c.httpClient}

@@ -30,6 +30,8 @@ type TraceSearchEntry struct {
 	DurationMs *int64 `json:"durationMs"`
 	// Tokens is the token usage summed across the trace, or nil when none was recorded.
 	Tokens *TokenUsage `json:"tokens"`
+	// PropertyValues are every property value saved on this trace.
+	PropertyValues []TracePropertyValue `json:"propertyValues"`
 }
 
 type TraceSearchResult struct {
