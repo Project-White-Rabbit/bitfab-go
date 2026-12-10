@@ -208,7 +208,7 @@ func TestDatasets_UpdateRejectsWithoutRequest(t *testing.T) {
 	})
 	client := NewClient("test-key", WithServiceURL(server.URL))
 	_, err := client.Datasets.Update(context.Background(), testDatasetID, UpdateDatasetParams{})
-	if err == nil || !strings.Contains(err.Error(), "provide Name, Description, and/or Golden") {
+	if err == nil || !strings.Contains(err.Error(), "provide Name, Description, Golden, and/or Archived") {
 		t.Fatalf("empty params error = %v", err)
 	}
 	_, err = client.Datasets.Update(context.Background(), testDatasetID, UpdateDatasetParams{Description: "new", ClearDescription: true})
@@ -294,6 +294,120 @@ func TestDatasets_GoldenDecodesAndDefaultsToFalse(t *testing.T) {
 	}
 	if !decoded.Datasets[0].Golden || decoded.Datasets[1].Golden {
 		t.Errorf("Golden = %t, %t, want true, false", decoded.Datasets[0].Golden, decoded.Datasets[1].Golden)
+	}
+}
+
+func TestDatasets_UpdateSendsArchivedAlone(t *testing.T) {
+	server := newDatasetsServer(t, func(r datasetRequest) any {
+		dataset := testDataset()
+		dataset["archived"] = r.body["archived"]
+		return map[string]any{"dataset": dataset}
+	})
+	client := NewClient("test-key", WithServiceURL(server.URL))
+	archive, unarchive := true, false
+	archived, err := client.Datasets.Update(context.Background(), testDatasetID, UpdateDatasetParams{Archived: &archive})
+	if err != nil || !archived.Archived {
+		t.Fatalf("Update = %+v, %v", archived, err)
+	}
+	if body := server.recorded()[0].body; len(body) != 1 || body["archived"] != true {
+		t.Errorf("body = %v", body)
+	}
+	restored, err := client.Datasets.Update(context.Background(), testDatasetID, UpdateDatasetParams{Archived: &unarchive})
+	if err != nil || restored.Archived {
+		t.Fatalf("Update = %+v, %v", restored, err)
+	}
+	if body := server.recorded()[1].body; len(body) != 1 || body["archived"] != false {
+		t.Errorf("body = %v", body)
+	}
+}
+
+func TestDatasets_SaveSendsArchivedOnlyWhenSet(t *testing.T) {
+	server := newDatasetsServer(t, func(r datasetRequest) any {
+		dataset := testDataset()
+		if archived, ok := r.body["archived"].(bool); ok {
+			dataset["archived"] = archived
+		}
+		return map[string]any{"dataset": dataset, "created": false}
+	})
+	client := NewClient("test-key", WithServiceURL(server.URL))
+	archive, unarchive := true, false
+	cases := []struct {
+		name     string
+		archived *bool
+		present  bool
+		want     bool
+	}{
+		{"nil omits archived", nil, false, false},
+		{"true archives", &archive, true, true},
+		{"false unarchives", &unarchive, true, false},
+	}
+	for i, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			result, err := client.Datasets.Save(context.Background(), SaveDatasetParams{
+				TraceFunctionKey: "checkout-agent", Name: "Refund failures", Archived: tc.archived,
+			})
+			if err != nil {
+				t.Fatalf("Save: %v", err)
+			}
+			value, present := server.recorded()[i].body["archived"]
+			if present != tc.present {
+				t.Fatalf("archived present = %t, want %t, body = %v", present, tc.present, server.recorded()[i].body)
+			}
+			if present && value != tc.want {
+				t.Errorf("archived = %v, want %t", value, tc.want)
+			}
+			if result.Dataset.Archived != tc.want {
+				t.Errorf("Dataset.Archived = %t, want %t", result.Dataset.Archived, tc.want)
+			}
+		})
+	}
+}
+
+func TestDatasets_ArchivedDecodesAndDefaultsToFalse(t *testing.T) {
+	var decoded struct {
+		Datasets []Dataset `json:"datasets"`
+	}
+	archived := testDataset()
+	archived["archived"] = true
+	encoded, err := json.Marshal(map[string]any{"datasets": []any{archived, testDataset()}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := json.Unmarshal(encoded, &decoded); err != nil {
+		t.Fatal(err)
+	}
+	if !decoded.Datasets[0].Archived || decoded.Datasets[1].Archived {
+		t.Errorf("Archived = %t, %t, want true, false", decoded.Datasets[0].Archived, decoded.Datasets[1].Archived)
+	}
+}
+
+func TestDatasets_ListSendsIncludeArchivedOnEveryPage(t *testing.T) {
+	server := newDatasetsServer(t, func(r datasetRequest) any {
+		query, _ := url.ParseQuery(r.query)
+		dataset := testDataset()
+		if query.Get("cursor") == "" {
+			dataset["archived"] = true
+			return map[string]any{"datasets": []any{dataset}, "nextCursor": "page-2"}
+		}
+		return map[string]any{"datasets": []any{dataset}, "nextCursor": nil}
+	})
+	client := NewClient("test-key", WithServiceURL(server.URL))
+	datasets, err := client.Datasets.List(context.Background(), ListDatasetsParams{IncludeArchived: true})
+	if err != nil || len(datasets) != 2 || !datasets[0].Archived || datasets[1].Archived {
+		t.Fatalf("List = %+v, %v", datasets, err)
+	}
+	requests := server.recorded()
+	if len(requests) != 2 {
+		t.Fatalf("requests = %d, want 2", len(requests))
+	}
+	for i, req := range requests {
+		query, _ := url.ParseQuery(req.query)
+		if query.Get("includeArchived") != "true" {
+			t.Errorf("page %d query = %q, want includeArchived=true", i, req.query)
+		}
+	}
+	if query, _ := url.ParseQuery(requests[1].query); query.Get("cursor") != "page-2" {
+		t.Errorf("second page query = %q", requests[1].query)
 	}
 }
 

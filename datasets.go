@@ -30,6 +30,10 @@ type Dataset struct {
 	// organization as a trusted reference set, which lists it first in the
 	// Bitfab app, and false otherwise.
 	Golden bool `json:"golden"`
+	// Archived is true when the dataset is archived, which hides it from the
+	// Bitfab app's dataset list and from List unless IncludeArchived is set,
+	// and false otherwise.
+	Archived bool `json:"archived"`
 }
 
 // SaveDatasetParams names the dataset to create or update. An empty
@@ -45,6 +49,9 @@ type SaveDatasetParams struct {
 	// points to true and unmarks it when it points to false. Nil leaves it as
 	// it is.
 	Golden *bool
+	// Archived archives the dataset when it points to true and unarchives it
+	// when it points to false. Nil leaves it as it is.
+	Archived *bool
 }
 
 // UpdateDatasetParams changes an existing dataset in place. An empty Name
@@ -60,6 +67,9 @@ type UpdateDatasetParams struct {
 	// points to true and unmarks it when it points to false. Nil leaves it as
 	// it is.
 	Golden *bool
+	// Archived archives the dataset when it points to true and unarchives it
+	// when it points to false. Nil leaves it as it is.
+	Archived *bool
 }
 
 // SaveDatasetResult reports whether Save created the dataset or updated an
@@ -70,9 +80,12 @@ type SaveDatasetResult struct {
 }
 
 // ListDatasetsParams scopes List to one trace function when TraceFunctionKey
-// is set; the zero value lists every dataset in the organization.
+// is set; the zero value lists every unarchived dataset in the organization.
 type ListDatasetsParams struct {
 	TraceFunctionKey string
+	// IncludeArchived also returns archived datasets when true. False leaves
+	// them out.
+	IncludeArchived bool
 }
 
 // DatasetTraceIDs is the membership of a dataset.
@@ -245,6 +258,9 @@ func (d *DatasetsClient) Save(ctx context.Context, params SaveDatasetParams) (*S
 	if params.Golden != nil {
 		payload["golden"] = *params.Golden
 	}
+	if params.Archived != nil {
+		payload["archived"] = *params.Archived
+	}
 	var result SaveDatasetResult
 	if err := d.post(ctx, "/api/sdk/datasets", payload, &result); err != nil {
 		return nil, err
@@ -253,11 +269,15 @@ func (d *DatasetsClient) Save(ctx context.Context, params SaveDatasetParams) (*S
 }
 
 // List returns the organization's datasets, scoped to one trace function
-// when params.TraceFunctionKey is set. Fetches all pages automatically.
+// when params.TraceFunctionKey is set. Archived datasets are left out unless
+// params.IncludeArchived is true. Fetches all pages automatically.
 func (d *DatasetsClient) List(ctx context.Context, params ListDatasetsParams) ([]Dataset, error) {
 	query := url.Values{"limit": {"100"}}
 	if params.TraceFunctionKey != "" {
 		query.Set("traceFunctionKey", params.TraceFunctionKey)
+	}
+	if params.IncludeArchived {
+		query.Set("includeArchived", "true")
 	}
 	datasets := make([]Dataset, 0)
 	for {
@@ -288,8 +308,8 @@ func (d *DatasetsClient) Get(ctx context.Context, datasetID string) (*Dataset, e
 	return &response.Dataset, nil
 }
 
-// Update renames a dataset or changes its description, keeping its id, traces,
-// and graders. A blank name, or a name already used by another dataset on the
+// Update renames a dataset, changes its description, or marks it golden or
+// archived, keeping its id, traces, and graders. A blank name, or a name already used by another dataset on the
 // same trace function, fails with a 400. A dataset outside this organization
 // fails with a 404.
 func (d *DatasetsClient) Update(ctx context.Context, datasetID string, params UpdateDatasetParams) (*Dataset, error) {
@@ -306,8 +326,11 @@ func (d *DatasetsClient) Update(ctx context.Context, datasetID string, params Up
 	if params.Golden != nil {
 		payload["golden"] = *params.Golden
 	}
+	if params.Archived != nil {
+		payload["archived"] = *params.Archived
+	}
 	if len(payload) == 0 {
-		return nil, fmt.Errorf("bitfab: provide Name, Description, and/or Golden to update")
+		return nil, fmt.Errorf("bitfab: provide Name, Description, Golden, and/or Archived to update")
 	}
 	var response struct {
 		Dataset Dataset `json:"dataset"`
