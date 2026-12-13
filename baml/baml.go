@@ -253,6 +253,9 @@ func contextEntry(log, selected, request, body, collector map[string]any) map[st
 	}
 	response, _ := selected["http_response"].(map[string]any)
 	responseBody, _ := response["body"].(map[string]any)
+	for key, value := range geminiTokenUsage(responseBody) {
+		metadata[key] = value
+	}
 	if model := modelOf(request, body, responseBody); model != "" {
 		metadata["model"] = model
 	}
@@ -265,6 +268,72 @@ func contextEntry(log, selected, request, body, collector map[string]any) map[st
 		metadata["durationMs"] = value
 	}
 	return metadata
+}
+
+func geminiTokenUsage(responseBody map[string]any) map[string]any {
+	usage, ok := stringKeyedMap(responseBody["usageMetadata"])
+	if !ok {
+		return nil
+	}
+	sum := func(names ...string) (int64, bool) {
+		var total int64
+		found := false
+		for _, name := range names {
+			if count, ok := tokenCount(usage[name]); ok {
+				total += count
+				found = true
+			}
+		}
+		return total, found
+	}
+	tokens := map[string]any{}
+	for target, names := range map[string][]string{
+		"inputTokens":       {"promptTokenCount", "toolUsePromptTokenCount"},
+		"outputTokens":      {"candidatesTokenCount", "thoughtsTokenCount"},
+		"cachedInputTokens": {"cachedContentTokenCount"},
+		"reasoningTokens":   {"thoughtsTokenCount"},
+	} {
+		if count, ok := sum(names...); ok {
+			tokens[target] = count
+		}
+	}
+	return tokens
+}
+
+func stringKeyedMap(value any) (map[string]any, bool) {
+	if mapped, ok := value.(map[string]any); ok {
+		return mapped, true
+	}
+	reflected := reflect.ValueOf(value)
+	if reflected.Kind() != reflect.Map || reflected.Type().Key().Kind() != reflect.String {
+		return nil, false
+	}
+	mapped := make(map[string]any, reflected.Len())
+	iter := reflected.MapRange()
+	for iter.Next() {
+		mapped[iter.Key().String()] = iter.Value().Interface()
+	}
+	return mapped, true
+}
+
+func tokenCount(value any) (int64, bool) {
+	switch v := value.(type) {
+	case int:
+		return int64(v), true
+	case int64:
+		return v, true
+	case uint64:
+		return int64(v), true
+	case float64:
+		if math.IsInf(v, 0) || math.IsNaN(v) {
+			return 0, false
+		}
+		return int64(v), true
+	case json.Number:
+		n, err := v.Int64()
+		return n, err == nil
+	}
+	return 0, false
 }
 
 func normalizeDynamic(value any) any {

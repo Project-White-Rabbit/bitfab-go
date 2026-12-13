@@ -3,7 +3,7 @@ module github.com/Project-White-Rabbit/bitfab-go/baml
 go 1.26.0
 
 require (
-	github.com/Project-White-Rabbit/bitfab-go v0.0.0
+	github.com/Project-White-Rabbit/bitfab-go v0.79.0
 	github.com/boundaryml/baml v0.226.2
 )
 
