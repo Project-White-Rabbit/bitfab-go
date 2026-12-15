@@ -1,0 +1,354 @@
+{
+  "a failed call": [
+    {
+      "errors": null,
+      "rootTraceFunctionKey": "one-turn",
+      "spanData": {
+        "error": "no city",
+        "error_source": "code",
+        "function_name": "look_up",
+        "input": [
+          {
+            "bytes": "AQID",
+            "customer": {
+              "name": "Ada",
+              "since": "2020-05-06T00:00:00Z"
+            },
+            "messages": [
+              {
+                "content": "héllo \u003cb\u003e",
+                "role": "user"
+              }
+            ]
+          },
+          3
+        ],
+        "name": "look_up",
+        "type": "function"
+      },
+      "spanShape": null
+    },
+    {
+      "errors": null,
+      "rootTraceFunctionKey": "whole-call",
+      "spanData": {
+        "error": "no city",
+        "error_source": "code",
+        "function_name": "look_up",
+        "input": [
+          {
+            "bytes": "AQID",
+            "customer": {
+              "name": "Ada",
+              "since": "2020-05-06T00:00:00Z"
+            },
+            "messages": [
+              {
+                "content": "héllo \u003cb\u003e",
+                "role": "user"
+              }
+            ]
+          },
+          3
+        ],
+        "name": "look_up",
+        "type": "function"
+      },
+      "spanShape": null
+    }
+  ],
+  "a value JSON cannot hold": [
+    {
+      "errors": [
+        {
+          "error": "non-replayable: could not faithfully capture func()",
+          "source": "sdk",
+          "step": "serialization_degraded"
+        }
+      ],
+      "rootTraceFunctionKey": "one-turn",
+      "spanData": {
+        "function_name": "look_up",
+        "input": [
+          {
+            "city": "Paris",
+            "run": "\u003cunserializable: func()\u003e"
+          },
+          3
+        ],
+        "name": "look_up",
+        "output": 1,
+        "type": "function"
+      },
+      "spanShape": null
+    },
+    {
+      "errors": [
+        {
+          "error": "non-replayable: could not faithfully capture func()",
+          "source": "sdk",
+          "step": "serialization_degraded"
+        }
+      ],
+      "rootTraceFunctionKey": "whole-call",
+      "spanData": {
+        "function_name": "look_up",
+        "input": [
+          {
+            "city": "Paris",
+            "run": "\u003cunserializable: func()\u003e"
+          },
+          3
+        ],
+        "name": "look_up",
+        "output": 1,
+        "type": "function"
+      },
+      "spanShape": null
+    }
+  ],
+  "an oversized input": [
+    {
+      "errors": [
+        {
+          "error": "non-replayable: could not faithfully capture too_large",
+          "source": "sdk",
+          "step": "serialization_degraded"
+        }
+      ],
+      "rootTraceFunctionKey": "one-turn",
+      "spanData": {
+        "function_name": "look_up",
+        "input": "\u003cunserializable: too_large_over_7800000_bytes\u003e",
+        "name": "look_up",
+        "output": 1,
+        "type": "function"
+      },
+      "spanShape": null
+    },
+    {
+      "errors": [
+        {
+          "error": "non-replayable: could not faithfully capture too_large",
+          "source": "sdk",
+          "step": "serialization_degraded"
+        }
+      ],
+      "rootTraceFunctionKey": "whole-call",
+      "spanData": {
+        "function_name": "look_up",
+        "input": "\u003cunserializable: too_large_over_7800000_bytes\u003e",
+        "name": "look_up",
+        "output": 1,
+        "type": "function"
+      },
+      "spanShape": null
+    }
+  ],
+  "an oversized output": [
+    {
+      "errors": [
+        {
+          "error": "non-replayable: could not faithfully capture too_large",
+          "source": "sdk",
+          "step": "serialization_degraded"
+        }
+      ],
+      "rootTraceFunctionKey": "one-turn",
+      "spanData": {
+        "function_name": "look_up",
+        "input": [
+          1,
+          3
+        ],
+        "name": "look_up",
+        "output": "\u003cunserializable: too_large_over_7800000_bytes\u003e",
+        "type": "function"
+      },
+      "spanShape": null
+    },
+    {
+      "errors": [
+        {
+          "error": "non-replayable: could not faithfully capture too_large",
+          "source": "sdk",
+          "step": "serialization_degraded"
+        }
+      ],
+      "rootTraceFunctionKey": "whole-call",
+      "spanData": {
+        "function_name": "look_up",
+        "input": [
+          1,
+          3
+        ],
+        "name": "look_up",
+        "output": "\u003cunserializable: too_large_over_7800000_bytes\u003e",
+        "type": "function"
+      },
+      "spanShape": null
+    }
+  ],
+  "content off in the call only": [
+    {
+      "errors": null,
+      "rootTraceFunctionKey": "one-turn",
+      "spanData": {
+        "function_name": "look_up",
+        "input": [
+          {
+            "bytes": "AQID",
+            "customer": {
+              "name": "Ada",
+              "since": "2020-05-06T00:00:00Z"
+            },
+            "messages": [
+              {
+                "content": "héllo \u003cb\u003e",
+                "role": "user"
+              }
+            ]
+          },
+          3
+        ],
+        "name": "look_up",
+        "output": {
+          "bytes": "AQID",
+          "customer": {
+            "name": "Ada",
+            "since": "2020-05-06T00:00:00Z"
+          },
+          "messages": [
+            {
+              "content": "héllo \u003cb\u003e",
+              "role": "user"
+            }
+          ]
+        },
+        "type": "function"
+      },
+      "spanShape": null
+    }
+  ],
+  "content off in the turn only": [
+    {
+      "errors": null,
+      "rootTraceFunctionKey": "whole-call",
+      "spanData": {
+        "function_name": "look_up",
+        "input": [
+          {
+            "bytes": "AQID",
+            "customer": {
+              "name": "Ada",
+              "since": "2020-05-06T00:00:00Z"
+            },
+            "messages": [
+              {
+                "content": "héllo \u003cb\u003e",
+                "role": "user"
+              }
+            ]
+          },
+          3
+        ],
+        "name": "look_up",
+        "output": {
+          "bytes": "AQID",
+          "customer": {
+            "name": "Ada",
+            "since": "2020-05-06T00:00:00Z"
+          },
+          "messages": [
+            {
+              "content": "héllo \u003cb\u003e",
+              "role": "user"
+            }
+          ]
+        },
+        "type": "function"
+      },
+      "spanShape": null
+    }
+  ],
+  "rich values": [
+    {
+      "errors": null,
+      "rootTraceFunctionKey": "one-turn",
+      "spanData": {
+        "function_name": "look_up",
+        "input": [
+          {
+            "bytes": "AQID",
+            "customer": {
+              "name": "Ada",
+              "since": "2020-05-06T00:00:00Z"
+            },
+            "messages": [
+              {
+                "content": "héllo \u003cb\u003e",
+                "role": "user"
+              }
+            ]
+          },
+          3
+        ],
+        "name": "look_up",
+        "output": {
+          "bytes": "AQID",
+          "customer": {
+            "name": "Ada",
+            "since": "2020-05-06T00:00:00Z"
+          },
+          "messages": [
+            {
+              "content": "héllo \u003cb\u003e",
+              "role": "user"
+            }
+          ]
+        },
+        "type": "function"
+      },
+      "spanShape": null
+    },
+    {
+      "errors": null,
+      "rootTraceFunctionKey": "whole-call",
+      "spanData": {
+        "function_name": "look_up",
+        "input": [
+          {
+            "bytes": "AQID",
+            "customer": {
+              "name": "Ada",
+              "since": "2020-05-06T00:00:00Z"
+            },
+            "messages": [
+              {
+                "content": "héllo \u003cb\u003e",
+                "role": "user"
+              }
+            ]
+          },
+          3
+        ],
+        "name": "look_up",
+        "output": {
+          "bytes": "AQID",
+          "customer": {
+            "name": "Ada",
+            "since": "2020-05-06T00:00:00Z"
+          },
+          "messages": [
+            {
+              "content": "héllo \u003cb\u003e",
+              "role": "user"
+            }
+          ]
+        },
+        "type": "function"
+      },
+      "spanShape": null
+    }
+  ]
+}

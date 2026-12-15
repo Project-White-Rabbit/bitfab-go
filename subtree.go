@@ -345,7 +345,39 @@ func (root *autoRoot) recordTruncation() {
 	state.Metadata["bitfab.dropped_spans"] = int(root.droppedSpans.Load())
 }
 
-func (r *autoRecord) finish(output any, err error) {
+type cappedValue struct {
+	value   any
+	dropped []string
+	size    int
+}
+
+type sharedSpanContent struct {
+	inputOf []any
+	input   *cappedValue
+	output  *cappedValue
+}
+
+func newCappedValue(v any) *cappedValue {
+	value, dropped, size := capValueSized(v)
+	return &cappedValue{value: value, dropped: dropped, size: size}
+}
+
+func (c *sharedSpanContent) cappedInput(input []any) *cappedValue {
+	if c.input == nil || len(c.inputOf) != len(input) || len(input) > 0 && &c.inputOf[0] != &input[0] {
+		c.inputOf = input
+		c.input = newCappedValue(input)
+	}
+	return c.input
+}
+
+func (c *sharedSpanContent) cappedOutput(output any) *cappedValue {
+	if c.output == nil {
+		c.output = newCappedValue(output)
+	}
+	return c.output
+}
+
+func (r *autoRecord) finish(output any, err error, content *sharedSpanContent) {
 	r.once.Do(func() {
 		defer func() {
 			r.root.mu.Lock()
@@ -369,16 +401,16 @@ func (r *autoRecord) finish(output any, err error) {
 		}
 		payloadBytes := 0
 		if r.input != nil && !contentOff {
-			value, fields, size := capValueSized(r.input)
-			data["input"] = value
-			dropped = append(dropped, fields...)
-			payloadBytes += size
+			input := content.cappedInput(r.input)
+			data["input"] = input.value
+			dropped = append(dropped, input.dropped...)
+			payloadBytes += input.size
 		}
 		if output != nil && !contentOff {
-			value, fields, size := capValueSized(output)
-			data["output"] = value
-			dropped = append(dropped, fields...)
-			payloadBytes += size
+			capped := content.cappedOutput(output)
+			data["output"] = capped.value
+			dropped = append(dropped, capped.dropped...)
+			payloadBytes += capped.size
 		}
 		if r.countsPayload && payloadBytes > 0 {
 			r.root.addPayloadBytes(r.name, payloadBytes)
@@ -462,7 +494,7 @@ func (root *autoRoot) close() {
 	}
 	root.mu.Unlock()
 	for _, r := range unfinished {
-		r.finish(nil, fmt.Errorf("trace ended before this function completed"))
+		r.finish(nil, fmt.Errorf("trace ended before this function completed"), &sharedSpanContent{})
 	}
 	root.tryComplete()
 }
@@ -491,8 +523,9 @@ func finishAutoRecords(records []*autoRecord, output any, err error, finalize Sp
 		if finalize != nil && err == nil {
 			value, finalErr = runSpanFinalizer(output, finalize)
 		}
+		content := &sharedSpanContent{}
 		for _, r := range records {
-			r.finish(value, finalErr)
+			r.finish(value, finalErr, content)
 		}
 	}
 	if finalize == nil || err != nil || len(records) == 0 {
