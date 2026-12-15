@@ -69,6 +69,9 @@ func (w *Wrapper[Input, Output]) Collector() native.Collector {
 }
 
 // Call invokes the generated function and attaches rendered prompt and usage metadata.
+// When the provider charges for cache writes but its response could not be read
+// (a stream from Amazon Bedrock, for example), the context entry also holds
+// cacheWritesUnknown: true, and Bitfab shows that call's cost as incomplete.
 func (w *Wrapper[Input, Output]) Call(ctx context.Context, input Input) (Output, error) {
 	var zero Output
 	if w.factory == nil || w.fn == nil {
@@ -97,7 +100,7 @@ var collectorFields = map[string]string{
 	"Timing": "timing", "Calls": "calls", "SelectedCall": "selected_call", "Tags": "tags", "Selected": "selected",
 	"HttpRequest": "http_request", "HttpResponse": "http_response", "Provider": "provider", "ClientName": "client_name",
 	"InputTokens": "input_tokens", "OutputTokens": "output_tokens", "CachedInputTokens": "cached_input_tokens",
-	"StartTimeUtcMs": "start_time_utc_ms", "DurationMs": "duration_ms", "Url": "url", "Method": "method", "Headers": "headers", "Body": "body", "Status": "status",
+	"StartTimeUtcMs": "start_time_utc_ms", "DurationMs": "duration_ms", "Url": "url", "Method": "method", "Headers": "headers", "Body": "body", "Status": "status", "SSEChunks": "sse_chunks",
 }
 
 func collectorMap(collector native.Collector) map[string]any {
@@ -116,6 +119,9 @@ func serialize(value reflect.Value, depth int) (result any) {
 	}
 	if (value.Kind() == reflect.Interface || value.Kind() == reflect.Pointer) && value.IsNil() {
 		return nil
+	}
+	if value.Kind() == reflect.Interface {
+		return serialize(value.Elem(), depth)
 	}
 	if method := value.MethodByName("JSON"); method.IsValid() {
 		result := method.Call(nil)
@@ -251,10 +257,26 @@ func contextEntry(log, selected, request, body, collector map[string]any) map[st
 			metadata[target] = value
 		}
 	}
+	if leavesCacheOutOfInput(selected["provider"]) {
+		input, hasInput := tokenCount(metadata["inputTokens"])
+		cached, hasCached := tokenCount(metadata["cachedInputTokens"])
+		if hasInput && hasCached {
+			metadata["inputTokens"] = input + cached
+		}
+	}
 	response, _ := selected["http_response"].(map[string]any)
 	responseBody, _ := response["body"].(map[string]any)
 	for key, value := range geminiTokenUsage(responseBody) {
 		metadata[key] = value
+	}
+	reported := reportedUsage(responseBody, selected["sse_chunks"])
+	for _, tokens := range []map[string]any{anthropicTokenUsage(reported), bedrockTokenUsage(reported), openAICacheWriteTokens(reported)} {
+		for key, value := range tokens {
+			metadata[key] = value
+		}
+	}
+	if len(reported) == 0 && chargesForCacheWrites(selected["provider"]) && hasTokenCounts(metadata) {
+		metadata["cacheWritesUnknown"] = true
 	}
 	if model := modelOf(request, body, responseBody); model != "" {
 		metadata["model"] = model
@@ -300,7 +322,134 @@ func geminiTokenUsage(responseBody map[string]any) map[string]any {
 	return tokens
 }
 
+func leavesCacheOutOfInput(provider any) bool {
+	return provider == "anthropic" || provider == "aws-bedrock"
+}
+
+func chargesForCacheWrites(provider any) bool {
+	return leavesCacheOutOfInput(provider) || provider == "openai" || provider == "openai-responses" || provider == "azure-openai"
+}
+
+func hasTokenCounts(metadata map[string]any) bool {
+	for _, key := range []string{"inputTokens", "outputTokens", "cachedInputTokens"} {
+		if _, ok := metadata[key]; ok {
+			return true
+		}
+	}
+	return false
+}
+
+func streamedUsageSource(event map[string]any) map[string]any {
+	for _, wrapper := range []string{"message", "response"} {
+		if wrapped, ok := stringKeyedMap(event[wrapper]); ok {
+			return wrapped
+		}
+	}
+	return event
+}
+
+func cacheWriteTokens(written, longer any) map[string]any {
+	total, _ := tokenCount(written)
+	if total <= 0 {
+		return nil
+	}
+	tokens := map[string]any{"cacheWriteInputTokens": total}
+	if kept, _ := tokenCount(longer); kept > 0 {
+		tokens["cacheWriteExtendedInputTokens"] = min(kept, total)
+	}
+	return tokens
+}
+
+func openAICacheWriteTokens(usage map[string]any) map[string]any {
+	details, ok := stringKeyedMap(usage["prompt_tokens_details"])
+	if !ok {
+		details, _ = stringKeyedMap(usage["input_tokens_details"])
+	}
+	byLifetime, _ := stringKeyedMap(details["cache_write_tokens_details"])
+	return cacheWriteTokens(details["cache_write_tokens"], byLifetime["ttl_12h_tokens"])
+}
+
+func bedrockTokenUsage(usage map[string]any) map[string]any {
+	input, ok := tokenCount(usage["inputTokens"])
+	if !ok {
+		return nil
+	}
+	cached, hasCached := tokenCount(usage["cacheReadInputTokens"])
+	written, _ := tokenCount(usage["cacheWriteInputTokens"])
+	var longer any
+	details, _ := pointee(usage["cacheDetails"]).([]any)
+	for _, item := range details {
+		if detail, _ := stringKeyedMap(item); pointee(detail["ttl"]) == "1h" {
+			longer = detail["inputTokens"]
+		}
+	}
+	tokens := map[string]any{"inputTokens": input + cached + written}
+	if output, ok := tokenCount(usage["outputTokens"]); ok {
+		tokens["outputTokens"] = output
+	}
+	if hasCached {
+		tokens["cachedInputTokens"] = cached
+	}
+	for key, value := range cacheWriteTokens(written, longer) {
+		tokens[key] = value
+	}
+	return tokens
+}
+
+func reportedUsage(responseBody map[string]any, streamed any) map[string]any {
+	if usage, ok := stringKeyedMap(responseBody["usage"]); ok {
+		return usage
+	}
+	usage := map[string]any{}
+	events, _ := streamed.([]any)
+	for _, item := range events {
+		event, _ := stringKeyedMap(item)
+		reported, _ := stringKeyedMap(streamedUsageSource(event)["usage"])
+		for key, value := range reported {
+			_, isCount := tokenCount(value)
+			_, isBreakdown := stringKeyedMap(value)
+			if isCount || isBreakdown {
+				usage[key] = value
+			}
+		}
+	}
+	return usage
+}
+
+func anthropicTokenUsage(usage map[string]any) map[string]any {
+	input, ok := tokenCount(usage["input_tokens"])
+	cached, hasCached := tokenCount(usage["cache_read_input_tokens"])
+	written, hasWritten := tokenCount(usage["cache_creation_input_tokens"])
+	if !ok || (!hasCached && !hasWritten) {
+		return nil
+	}
+	tokens := map[string]any{"inputTokens": input + cached + written}
+	if output, ok := tokenCount(usage["output_tokens"]); ok {
+		tokens["outputTokens"] = output
+	}
+	if hasCached {
+		tokens["cachedInputTokens"] = cached
+	}
+	byLifetime, _ := stringKeyedMap(usage["cache_creation"])
+	for key, value := range cacheWriteTokens(written, byLifetime["ephemeral_1h_input_tokens"]) {
+		tokens[key] = value
+	}
+	return tokens
+}
+
+func pointee(value any) any {
+	reflected := reflect.ValueOf(value)
+	for reflected.Kind() == reflect.Pointer && !reflected.IsNil() {
+		reflected = reflected.Elem()
+	}
+	if !reflected.IsValid() || !reflected.CanInterface() {
+		return nil
+	}
+	return reflected.Interface()
+}
+
 func stringKeyedMap(value any) (map[string]any, bool) {
+	value = pointee(value)
 	if mapped, ok := value.(map[string]any); ok {
 		return mapped, true
 	}
@@ -317,7 +466,7 @@ func stringKeyedMap(value any) (map[string]any, bool) {
 }
 
 func tokenCount(value any) (int64, bool) {
-	switch v := value.(type) {
+	switch v := pointee(value).(type) {
 	case int:
 		return int64(v), true
 	case int64:
