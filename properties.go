@@ -257,6 +257,34 @@ type TracePropertyValue struct {
 	UpdatedAt string
 }
 
+// PropertyValueByName is one entry of a trace's Properties: MetricValue is
+// set for a metric and ClassificationValue, the chosen option, for a
+// classification.
+type PropertyValueByName struct {
+	MetricValue         *float64
+	ClassificationValue *string
+}
+
+// UnmarshalJSON reads a number into MetricValue and a string into
+// ClassificationValue.
+func (value *PropertyValueByName) UnmarshalJSON(data []byte) error {
+	*value = PropertyValueByName{}
+	if string(data) == "null" {
+		return nil
+	}
+	var option string
+	if err := json.Unmarshal(data, &option); err == nil {
+		value.ClassificationValue = &option
+		return nil
+	}
+	var number float64
+	if err := json.Unmarshal(data, &number); err != nil {
+		return fmt.Errorf("bitfab: decode property value: want a number or a string, got %s", data)
+	}
+	value.MetricValue = &number
+	return nil
+}
+
 // UnmarshalJSON reads the wire value by kind, a number for a metric and a
 // string for a classification, into MetricValue or ClassificationValue.
 func (value *TracePropertyValue) UnmarshalJSON(data []byte) error {

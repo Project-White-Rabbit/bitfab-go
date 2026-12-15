@@ -315,12 +315,13 @@ func TestPropertyValues_GetEscapesTraceID(t *testing.T) {
 	}
 }
 
-func TestPropertyValues_SearchDecodesPropertyValues(t *testing.T) {
+func TestPropertyValues_SearchDecodesPropertiesByName(t *testing.T) {
 	server := newDatasetsServer(t, func(datasetRequest) any {
 		return map[string]any{
 			"traces": []any{map[string]any{
 				"id": "trace-1", "status": "completed", "createdAt": "2026-12-08T00:00:00.000Z",
-				"callerMetadata": map[string]any{}, "propertyValues": propertyValuesResponse()["values"],
+				"callerMetadata": map[string]any{},
+				"properties":     map[string]any{"score": 0.82, "intent": "refund"},
 			}},
 			"nextCursor": nil,
 			"hasMore":    false,
@@ -331,7 +332,12 @@ func TestPropertyValues_SearchDecodesPropertyValues(t *testing.T) {
 	if err != nil || len(result.Traces) != 1 {
 		t.Fatalf("Search = %+v, %v", result, err)
 	}
-	assertDecodedValues(t, result.Traces[0].PropertyValues)
+	properties := result.Traces[0].Properties
+	score, intent := properties["score"], properties["intent"]
+	if len(properties) != 2 || score.MetricValue == nil || *score.MetricValue != 0.82 || score.ClassificationValue != nil ||
+		intent.ClassificationValue == nil || *intent.ClassificationValue != "refund" || intent.MetricValue != nil {
+		t.Fatalf("properties = %+v", properties)
+	}
 }
 
 func TestProperties_SaveReturnsServerRefusal(t *testing.T) {
