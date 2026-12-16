@@ -22,7 +22,6 @@ type TraceOptions struct {
 	// Deprecated: Use ExperimentID instead.
 	TestRunID               string
 	Input                   []any
-	MaxDepth                *int
 	MaxCapturedSubtreeSpans *int
 	// MaxPayloadBytesPerFunction caps the serialized bytes of inputs and outputs
 	// that one automatically discovered function may record within a single call
@@ -166,31 +165,30 @@ func (c *Client) nodeOptions(symbol string) (NodeOptions, bool) {
 }
 
 type autoRoot struct {
-	client                            *Client
-	key, traceID                      string
-	opts                              TraceOptions
-	ctx                               context.Context
-	mu                                sync.Mutex
-	active, closing                   bool
-	capturedSubtreeCount              int
-	maxDepth, maxCapturedSubtreeSpans int
-	maxPayloadBytesPerFunction        int
-	payloadBytesByFunction            map[string]int
-	libraries                         map[string]bool
-	records                           map[*autoRecord]bool
-	rootRecord                        *autoRecord
-	managed                           *managedTraceRoot
-	complete                          func()
-	completeOnce                      sync.Once
-	closed                            atomic.Bool
-	truncatedBy                       atomic.Uint32
-	droppedSpans                      atomic.Int64
-	warnedTruncation                  atomic.Bool
+	client                     *Client
+	key, traceID               string
+	opts                       TraceOptions
+	ctx                        context.Context
+	mu                         sync.Mutex
+	active, closing            bool
+	capturedSubtreeCount       int
+	maxCapturedSubtreeSpans    int
+	maxPayloadBytesPerFunction int
+	payloadBytesByFunction     map[string]int
+	libraries                  map[string]bool
+	records                    map[*autoRecord]bool
+	rootRecord                 *autoRecord
+	managed                    *managedTraceRoot
+	complete                   func()
+	completeOnce               sync.Once
+	closed                     atomic.Bool
+	truncatedBy                atomic.Uint32
+	droppedSpans               atomic.Int64
+	warnedTruncation           atomic.Bool
 }
 
 const (
-	truncatedByMaxDepth uint32 = 1 << iota
-	truncatedByMaxCapturedSubtreeSpans
+	truncatedByMaxCapturedSubtreeSpans uint32 = 1 << iota
 	truncatedByMaxPayloadBytesPerFunction
 )
 
@@ -198,7 +196,6 @@ var truncationLimitNames = []struct {
 	flag uint32
 	name string
 }{
-	{truncatedByMaxDepth, "max_depth"},
 	{truncatedByMaxCapturedSubtreeSpans, "max_captured_subtree_spans"},
 	{truncatedByMaxPayloadBytesPerFunction, "max_payload_bytes_per_function"},
 }
@@ -242,28 +239,20 @@ func (root *autoRoot) drop(limit uint32) {
 		return
 	}
 	warnOnce("subtree-truncated:"+root.key, fmt.Sprintf(
-		"%q hit an automatic subtree capture limit (MaxDepth=%d, MaxCapturedSubtreeSpans=%d, MaxPayloadBytesPerFunction=%d); its trace is incomplete. Raise the limits, configure the calls you need with Node, or narrow the subtree with Exclude.",
-		root.key, root.maxDepth, root.maxCapturedSubtreeSpans, root.maxPayloadBytesPerFunction,
+		"%q hit an automatic subtree capture limit (MaxCapturedSubtreeSpans=%d, MaxPayloadBytesPerFunction=%d); its trace is incomplete. Raise the limits, configure the calls you need with Node, or narrow the subtree with Exclude.",
+		root.key, root.maxCapturedSubtreeSpans, root.maxPayloadBytesPerFunction,
 	))
 }
 
-func (root *autoRoot) add(parent *autoRecord, depth int, name, kind, symbol string, input []any, planPolicy simulationPlanPolicy, interceptionOnly bool) (*autoRecord, bool) {
+func (root *autoRoot) add(parent *autoRecord, name, kind, symbol string, input []any, planPolicy simulationPlanPolicy, interceptionOnly bool) (*autoRecord, bool) {
 	replay := currentReplayContext(root.ctx)
 	selective := replay != nil && replay.selective != nil
-	// Capture filters must not bypass safety interception or erase live scopes.
 	if root.closed.Load() {
 		return nil, false
 	}
 	if root.excluded(symbol, name) {
 		if !selective {
 			return nil, false
-		}
-		interceptionOnly = true
-	}
-	if depth > root.maxDepth {
-		root.drop(truncatedByMaxDepth)
-		if !selective {
-			return nil, true
 		}
 		interceptionOnly = true
 	}
@@ -598,7 +587,7 @@ func (c *Client) Trace(ctx context.Context, key string, fn SpanFunc, opts TraceO
 	if fn == nil {
 		return nil, fmt.Errorf("bitfab: Trace requires a function")
 	}
-	if opts.MaxDepth != nil && *opts.MaxDepth < 0 || opts.MaxCapturedSubtreeSpans != nil && *opts.MaxCapturedSubtreeSpans < 0 || opts.MaxPayloadBytesPerFunction != nil && *opts.MaxPayloadBytesPerFunction < 0 {
+	if opts.MaxCapturedSubtreeSpans != nil && *opts.MaxCapturedSubtreeSpans < 0 || opts.MaxPayloadBytesPerFunction != nil && *opts.MaxPayloadBytesPerFunction < 0 {
 		return nil, fmt.Errorf("bitfab: trace limits must be non-negative")
 	}
 	if c.includePackagesErr != nil {
@@ -643,10 +632,7 @@ func (c *Client) Trace(ctx context.Context, key string, fn SpanFunc, opts TraceO
 		c.httpClient.simulationPlan.refreshFor(ctx)
 		c.httpClient.simulationPlan.awaitFirstRead(ctx)
 	}
-	maxDepth, maxCapturedSubtreeSpans, maxPayloadBytesPerFunction := 30, 500, 250_000_000
-	if opts.MaxDepth != nil {
-		maxDepth = *opts.MaxDepth
-	}
+	maxCapturedSubtreeSpans, maxPayloadBytesPerFunction := 500, 250_000_000
 	if opts.MaxCapturedSubtreeSpans != nil {
 		maxCapturedSubtreeSpans = *opts.MaxCapturedSubtreeSpans
 	}
@@ -659,18 +645,15 @@ func (c *Client) Trace(ctx context.Context, key string, fn SpanFunc, opts TraceO
 		frames = append(frames, previous.frames...)
 	}
 	for i, frame := range frames {
-		r, _ := frame.root.add(frame.parent, frame.depth+1, opts.Name, "function", symbol, opts.Input, simulationPlanIgnored, false)
+		r, _ := frame.root.add(frame.parent, opts.Name, "function", symbol, opts.Input, simulationPlanIgnored, false)
 		if r != nil {
 			records = append(records, r)
-			frames[i] = autoFrame{root: frame.root, parent: r, depth: frame.depth + 1}
-			if r.interceptionOnly {
-				frames[i].depth = frame.depth
-			}
+			frames[i] = autoFrame{root: frame.root, parent: r}
 		}
 	}
 	var root *autoRoot
 	if len(frames) == 0 || currentReplayContext(ctx) == nil && seedFromContext(ctx) == nil {
-		root = &autoRoot{client: c, key: key, traceID: randomUUID(), opts: opts, maxDepth: maxDepth, maxCapturedSubtreeSpans: maxCapturedSubtreeSpans, maxPayloadBytesPerFunction: maxPayloadBytesPerFunction, payloadBytesByFunction: map[string]int{}, libraries: c.rootLibraries(opts.IncludePackages), ctx: ctx, active: true, records: map[*autoRecord]bool{}}
+		root = &autoRoot{client: c, key: key, traceID: randomUUID(), opts: opts, maxCapturedSubtreeSpans: maxCapturedSubtreeSpans, maxPayloadBytesPerFunction: maxPayloadBytesPerFunction, payloadBytesByFunction: map[string]int{}, libraries: c.rootLibraries(opts.IncludePackages), ctx: ctx, active: true, records: map[*autoRecord]bool{}}
 		if len(frames) == 0 && managed != nil && currentSpan(ctx) != nil {
 			root.traceID = currentSpan(ctx).traceID
 			root.managed = managed

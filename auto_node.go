@@ -128,7 +128,7 @@ func enterAutoNode(ctx context.Context, symbol, origin, name string, inputs, out
 	var finalize SpanFinalizer
 	frames := scope.frames
 	copied := false
-	droppedByLimit, droppedForGood := true, true
+	droppedByLimit := true
 	for i, frame := range scope.frames {
 		if library != "" && !frame.root.recordsLibrary(library) {
 			droppedByLimit = false
@@ -161,10 +161,9 @@ func enterAutoNode(ctx context.Context, symbol, origin, name string, inputs, out
 		if configured {
 			planPolicy = simulationPlanIgnored
 		}
-		r, limited := frame.root.add(frame.parent, frame.depth+1, nodeName, kind, symbol, inputs, planPolicy, hiddenWrapper || hiddenNode)
+		r, limited := frame.root.add(frame.parent, nodeName, kind, symbol, inputs, planPolicy, hiddenWrapper || hiddenNode)
 		if r == nil {
 			droppedByLimit = droppedByLimit && limited
-			droppedForGood = droppedForGood && (frame.depth+1 > frame.root.maxDepth)
 			continue
 		}
 		records = append(records, r)
@@ -174,12 +173,9 @@ func enterAutoNode(ctx context.Context, symbol, origin, name string, inputs, out
 			frames = append([]autoFrame(nil), scope.frames...)
 			copied = true
 		}
-		frames[i] = autoFrame{root: frame.root, parent: r, depth: frame.depth + 1}
-		if r.interceptionOnly {
-			frames[i].depth = frame.depth
-		}
+		frames[i] = autoFrame{root: frame.root, parent: r}
 	}
-	if len(records) == 0 && droppedByLimit && onGoroutine && (scope.skipName == "" || droppedForGood) {
+	if len(records) == 0 && droppedByLimit && onGoroutine && scope.skipName == "" {
 		return nil
 	}
 	if !copied {

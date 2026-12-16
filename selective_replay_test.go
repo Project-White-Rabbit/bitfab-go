@@ -399,7 +399,6 @@ func TestSelectiveReplaySafetySurvivesCaptureFilters(t *testing.T) {
 		node       *NodeOptions
 		background bool
 	}{
-		{name: "depth", opts: TraceOptions{MaxDepth: &zero}},
 		{name: "count", opts: TraceOptions{MaxCapturedSubtreeSpans: &zero}},
 		{name: "exclude", opts: TraceOptions{Exclude: []string{"unsafe"}}},
 		{name: "capture", node: &NodeOptions{Capture: &no}},

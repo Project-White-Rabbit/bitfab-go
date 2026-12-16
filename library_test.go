@@ -157,7 +157,7 @@ func TestIncludePackages_LimitsExcludeAndCaptureOffStillApply(t *testing.T) {
 	if err := c.Node(paymentsFee, NodeOptions{Capture: &no}); err != nil {
 		t.Fatal(err)
 	}
-	subtree, depth := 3, 1
+	subtree := 3
 	counts, truncation := traceAndCount(t, c, requests, "limited", TraceOptions{IncludePackages: []string{payments}, MaxCapturedSubtreeSpans: &subtree, Exclude: []string{"Refund"}}, func(ctx context.Context) {
 		callAuto(ctx, paymentsCharge, 5)
 		callAuto(ctx, payments+".Refund", 2)
@@ -168,12 +168,6 @@ func TestIncludePackages_LimitsExcludeAndCaptureOffStillApply(t *testing.T) {
 	}
 	if truncation["bitfab.truncated_by"] != "max_captured_subtree_spans" {
 		t.Fatalf("truncation = %#v", truncation)
-	}
-	deep, deepTruncation := traceAndCount(t, c, requests, "deep", TraceOptions{IncludePackages: []string{payments}, MaxDepth: &depth}, func(ctx context.Context) {
-		autoNestedCall(ctx, paymentsCharge, func(ctx context.Context) { autoTestCall(ctx, payments+".Inner", func() int { return 1 }) })
-	})
-	if deep[paymentsCharge] != 1 || deep[payments+".Inner"] != 0 || deepTruncation["bitfab.truncated_by"] != "max_depth" {
-		t.Fatalf("deep counts = %#v truncation = %#v", deep, deepTruncation)
 	}
 	limit := 10
 	big := strings.Repeat("x", 64)

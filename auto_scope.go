@@ -27,7 +27,6 @@ func withManagedTraceRoot(ctx context.Context) context.Context {
 type autoFrame struct {
 	root   *autoRoot
 	parent *autoRecord
-	depth  int
 }
 
 type autoScope struct {

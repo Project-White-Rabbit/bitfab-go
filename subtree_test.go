@@ -169,7 +169,7 @@ func TestSubtree_LimitsAndMixedGuard(t *testing.T) {
 			t.Fatalf("mixed error=%v", err)
 		}
 		return 1, nil
-	}, TraceOptions{MaxDepth: &zero})
+	}, TraceOptions{MaxCapturedSubtreeSpans: &zero})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -860,7 +860,7 @@ func TestSubtree_ManyDeclaredNodesAllRecord(t *testing.T) {
 func TestSubtree_NegativeTraceLimitsAreRejected(t *testing.T) {
 	c, _ := subtreeClient(t)
 	negative := -1
-	for _, opts := range []TraceOptions{{MaxDepth: &negative}, {MaxCapturedSubtreeSpans: &negative}, {MaxPayloadBytesPerFunction: &negative}} {
+	for _, opts := range []TraceOptions{{MaxCapturedSubtreeSpans: &negative}, {MaxPayloadBytesPerFunction: &negative}} {
 		if _, err := c.Trace(context.Background(), "negative", func(context.Context) (any, error) { t.Fatal("body ran"); return nil, nil }, opts); err == nil {
 			t.Fatalf("negative limit was accepted: %#v", opts)
 		}
@@ -911,19 +911,41 @@ func autoNestedCall(ctx context.Context, symbol string, fn func(context.Context)
 	fn(ctx)
 }
 
-func TestSubtree_TruncationMetadataNamesLimitsAndDroppedCount(t *testing.T) {
-	c, requests := subtreeClient(t)
-	depth, captured := 1, 2
-	counts, truncation := traceAndCount(t, c, requests, "truncated", TraceOptions{MaxDepth: &depth, MaxCapturedSubtreeSpans: &captured}, func(ctx context.Context) {
-		autoNestedCall(ctx, "outer", func(ctx context.Context) {
-			callAuto(ctx, "too-deep", 3)
-		})
-		callAuto(ctx, "discovered", 4)
+func descendAuto(ctx context.Context, remaining int) {
+	autoNestedCall(ctx, "descend", func(ctx context.Context) {
+		if remaining > 0 {
+			descendAuto(ctx, remaining-1)
+		}
 	})
-	if counts["truncated"] != 1 || counts["outer"] != 1 || counts["discovered"] != 1 || counts["too-deep"] != 0 {
+}
+
+func TestSubtree_RecordsDiscoveredCallsAtAnyDepth(t *testing.T) {
+	c, requests := subtreeClient(t)
+	counts, truncation := traceAndCount(t, c, requests, "unbounded-depth", TraceOptions{}, func(ctx context.Context) {
+		descendAuto(ctx, 99)
+	})
+	if counts["descend"] != 100 {
 		t.Fatalf("counts = %#v", counts)
 	}
-	if truncation["bitfab.truncated_by"] != "max_depth,max_captured_subtree_spans" || truncation["bitfab.dropped_spans"] != float64(6) {
+	if truncation["bitfab.truncated_by"] != nil {
+		t.Fatalf("truncation = %#v", truncation)
+	}
+}
+
+func TestSubtree_TruncationMetadataNamesLimitsAndDroppedCount(t *testing.T) {
+	c, requests := subtreeClient(t)
+	captured, payload := 4, 3000
+	chunk := strings.Repeat("x", 1000)
+	counts, truncation := traceAndCount(t, c, requests, "truncated", TraceOptions{MaxCapturedSubtreeSpans: &captured, MaxPayloadBytesPerFunction: &payload}, func(ctx context.Context) {
+		for i := 0; i < 5; i++ {
+			autoChunkCall(ctx, "keyOf", chunk)
+		}
+		callAuto(ctx, "discovered", 4)
+	})
+	if counts["truncated"] != 1 || counts["keyOf"] != 3 || counts["discovered"] != 1 {
+		t.Fatalf("counts = %#v", counts)
+	}
+	if truncation["bitfab.truncated_by"] != "max_captured_subtree_spans,max_payload_bytes_per_function" || truncation["bitfab.dropped_spans"] != float64(5) {
 		t.Fatalf("truncation = %#v", truncation)
 	}
 }
@@ -962,56 +984,66 @@ func TestSubtree_UntruncatedTraceCarriesNoTruncationMetadata(t *testing.T) {
 
 func TestSubtree_DroppedCallsPastLimitSkipTraceStateLockAndAllocations(t *testing.T) {
 	c, _ := subtreeClient(t)
+	if err := c.Node("declared", NodeOptions{}); err != nil {
+		t.Fatal(err)
+	}
 	limit := 0
 	_, err := c.Trace(context.Background(), "cheap", func(ctx context.Context) (any, error) {
-		scope := currentAutoScope(ctx)
-		root := scope.frames[0].root
-		parent := scope.frames[0].parent
-		if node := EnterAutoNode(ctx, "dropped", "dropped", nil, nil); node != nil {
-			t.Error("a call dropped past MaxDepth still built an invocation handle")
-		}
-		traceStateStore.Lock()
-		done := make(chan float64)
-		go func() {
-			done <- testing.AllocsPerRun(1000, func() {
-				if r, limited := root.add(parent, 1, "dropped", "function", "dropped", nil, simulationPlanApplies, false); r != nil || !limited {
-					t.Error("call past MaxDepth was recorded")
-				}
-			})
-		}()
-		select {
-		case allocs := <-done:
-			traceStateStore.Unlock()
-			if allocs != 0 {
-				t.Errorf("dropped call allocated %v times", allocs)
+		autoNestedCall(ctx, "declared", func(ctx context.Context) {
+			scope := currentAutoScope(ctx)
+			root := scope.frames[0].root
+			parent := scope.frames[0].parent
+			if node := EnterAutoNode(ctx, "dropped", "dropped", nil, nil); node != nil {
+				t.Error("a call dropped by MaxCapturedSubtreeSpans still built an invocation handle")
 			}
-		case <-time.After(5 * time.Second):
-			traceStateStore.Unlock()
-			<-done
-			t.Error("dropped call waited on the trace state lock")
-		}
-		if root.truncatedBy.Load() != truncatedByMaxDepth || root.droppedSpans.Load() < 1001 {
-			t.Errorf("truncatedBy=%d dropped=%d", root.truncatedBy.Load(), root.droppedSpans.Load())
-		}
+			traceStateStore.Lock()
+			done := make(chan float64)
+			go func() {
+				done <- testing.AllocsPerRun(1000, func() {
+					if r, limited := root.add(parent, "dropped", "function", "dropped", nil, simulationPlanApplies, false); r != nil || !limited {
+						t.Error("call past MaxCapturedSubtreeSpans was recorded")
+					}
+				})
+			}()
+			select {
+			case allocs := <-done:
+				traceStateStore.Unlock()
+				if allocs != 0 {
+					t.Errorf("dropped call allocated %v times", allocs)
+				}
+			case <-time.After(5 * time.Second):
+				traceStateStore.Unlock()
+				<-done
+				t.Error("dropped call waited on the trace state lock")
+			}
+			if root.truncatedBy.Load() != truncatedByMaxCapturedSubtreeSpans || root.droppedSpans.Load() < 1001 {
+				t.Errorf("truncatedBy=%d dropped=%d", root.truncatedBy.Load(), root.droppedSpans.Load())
+			}
+		})
 		return nil, nil
-	}, TraceOptions{MaxDepth: &limit})
+	}, TraceOptions{MaxCapturedSubtreeSpans: &limit})
 	if err != nil {
 		t.Fatal(err)
 	}
 }
 
-func BenchmarkSubtree_DroppedCallPastMaxDepth(b *testing.B) {
+func BenchmarkSubtree_DroppedCallPastMaxCapturedSubtreeSpans(b *testing.B) {
 	c := newTestClient("http://127.0.0.1:1")
 	defer c.Close(time.Second)
+	if err := c.Node("declared", NodeOptions{}); err != nil {
+		b.Fatal(err)
+	}
 	limit := 0
 	_, _ = c.Trace(context.Background(), "bench", func(ctx context.Context) (any, error) {
-		b.ReportAllocs()
-		b.ResetTimer()
-		for b.Loop() {
-			autoTestCall(ctx, "dropped", func() int { return 0 })
-		}
+		autoNestedCall(ctx, "declared", func(ctx context.Context) {
+			b.ReportAllocs()
+			b.ResetTimer()
+			for b.Loop() {
+				autoTestCall(ctx, "dropped", func() int { return 0 })
+			}
+		})
 		return nil, nil
-	}, TraceOptions{MaxDepth: &limit})
+	}, TraceOptions{MaxCapturedSubtreeSpans: &limit})
 }
 
 type skipProbeDepthKey struct{}
