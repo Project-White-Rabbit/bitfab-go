@@ -69,7 +69,7 @@ const (
 	cloudCommandTimeout         = 60 * time.Second
 	cloudDetached               = "Detached. A GitHub run that already started continues; follow it with --cloud-watch and the printed execution UUID, or stop it with --cloud-cancel and remove its snapshot branch with --cloud-cleanup once it completes"
 	cloudProgressPrefix         = "@@bitfab:progress "
-	cloudSecretAdvice           = "Map it in the workflow's replay step env from a GitHub secret instead, then set it with bitfab-replay --cloud-secrets"
+	cloudSecretAdvice           = "Map it in the workflow's replay step env from a GitHub secret instead, then set it with bitfab-run-scenarios --cloud-secrets"
 )
 
 var (
@@ -470,7 +470,7 @@ func validateCloudEnvironment(value any) (*cloudObject, error) {
 func refuseCloudGitCodeChange(args []string, where string) error {
 	kind, _ := cloudFlagValue(args, cloudCodeChangeFlag)
 	if cloudContains(cloudCheckoutOnly, kind) {
-		return fmt.Errorf("%s as it is on GitHub, with no snapshot of a checkout, so --code-change %s has nothing to compare against there; pass --code-change default-branch, --code-change ref with %s, --code-change skip, or --code-change manual with --code-change-file, or start it with bitfab-replay --cloud and no --cloud-ref, which resolves %s from your checkout before upload", where, kind, cloudCodeChangeBaseFlag, kind)
+		return fmt.Errorf("%s as it is on GitHub, with no snapshot of a checkout, so --code-change %s has nothing to compare against there; pass --code-change default-branch, --code-change ref with %s, --code-change skip, or --code-change manual with --code-change-file, or start it with bitfab-run-scenarios --cloud and no --cloud-ref, which resolves %s from your checkout before upload", where, kind, cloudCodeChangeBaseFlag, kind)
 	}
 	base, _ := cloudFlagValue(args, cloudCodeChangeBaseFlag)
 	if kind == "ref" && !cloudBranchName.MatchString(base) {
@@ -537,7 +537,7 @@ func (runner *cloudRunner) workflowEnvironmentConflicts(root string, values *clo
 	}
 	sort.Strings(conflicts)
 	if len(conflicts) > 0 {
-		return fmt.Errorf("The workflow already reads %s from a GitHub secret, so a replay cannot set it; update the secret with bitfab-replay --cloud-secrets", strings.Join(conflicts, ", "))
+		return fmt.Errorf("The workflow already reads %s from a GitHub secret, so a replay cannot set it; update the secret with bitfab-run-scenarios --cloud-secrets", strings.Join(conflicts, ", "))
 	}
 	return nil
 }
@@ -575,7 +575,7 @@ func (runner *cloudRunner) checkSecrets(root string) error {
 		for _, line := range lines {
 			length := utf8.RuneCountInString(strings.TrimSpace(line))
 			if length > 0 && length < 4 {
-				runner.warn(name + " has a line of three characters or fewer, such as a lone brace in multi-line JSON, and GitHub masks that text everywhere in this log. Store it on one line; bitfab-replay --cloud-secrets does this for JSON")
+				runner.warn(name + " has a line of three characters or fewer, such as a lone brace in multi-line JSON, and GitHub masks that text everywhere in this log. Store it on one line; bitfab-run-scenarios --cloud-secrets does this for JSON")
 				break
 			}
 		}
@@ -613,7 +613,7 @@ func (runner *cloudRunner) snapshotRequest(root, commit string) (*cloudObject, e
 		snapshotID = cloudJSString(id)
 	}
 	if runner.getenv("GITHUB_REF_NAME") != cloudSnapshotPrefix+snapshotID {
-		return nil, errors.New("The runner replays only the snapshot branch its request names; start replays with bitfab-replay --cloud")
+		return nil, errors.New("The runner replays only the snapshot branch its request names; start replays with bitfab-run-scenarios --cloud")
 	}
 	args, err := validateCloudArguments(request.get("args"))
 	if err != nil {
@@ -702,7 +702,7 @@ func (runner *cloudRunner) dispatchedRequest() (*cloudObject, error) {
 		text = strings.TrimFunc(cloudJSString(raw), cloudJSWhitespace)
 	}
 	if text == "" || text == "-" {
-		return nil, fmt.Errorf("A replay of %s takes its request from the workflow_dispatch request input, and this run has none; start replays with bitfab-replay --cloud, or --cloud --cloud-ref %s to replay the branch as it is", branch, branch)
+		return nil, fmt.Errorf("A replay of %s takes its request from the workflow_dispatch request input, and this run has none; start replays with bitfab-run-scenarios --cloud, or --cloud --cloud-ref %s to replay the branch as it is", branch, branch)
 	}
 	decoded, err := decodeCloudRequest(text)
 	if err != nil {
@@ -789,7 +789,7 @@ func (runner *cloudRunner) checkOutSnapshotBase(root, commit string, branch any)
 		if errors.Is(err, errCloudReplayInterrupt) {
 			return "", false, err
 		}
-		runner.say("This checkout does not include the commit the snapshot was taken on, so the experiment records no code change and the snapshot commit instead of your branch; set fetch-depth: 2 on the workflow's checkout step, or run bitfab-replay --cloud-update")
+		runner.say("This checkout does not include the commit the snapshot was taken on, so the experiment records no code change and the snapshot commit instead of your branch; set fetch-depth: 2 on the workflow's checkout step, or run bitfab-run-scenarios --cloud-update")
 		return "", false, nil
 	}
 	if name, ok := branch.(string); ok && cloudBranchName.MatchString(name) {
@@ -969,7 +969,7 @@ func (runner *cloudRunner) fetchedBase(root, ref, token string) (string, error) 
 		}
 		hint := "check that it exists on GitHub"
 		if token == "" {
-			hint = "the workflow passes no " + cloudGitTokenEnv + " to fetch it with, so run bitfab-replay --cloud-update and commit the workflow it updates"
+			hint = "the workflow passes no " + cloudGitTokenEnv + " to fetch it with, so run bitfab-run-scenarios --cloud-update and commit the workflow it updates"
 		}
 		return "", fmt.Errorf("Could not fetch %s from origin to compare against (%s); %s, or pass --code-change skip", ref, err, hint)
 	}
@@ -1046,7 +1046,7 @@ func (runner *cloudRunner) warnIfWorkflowOutdated() {
 		problems = append(problems, "does not grant id-token: write, so replays use the workflow's BITFAB_API_KEY secret instead of running as the person who started them")
 	}
 	if len(problems) > 0 {
-		runner.warn("This workflow " + strings.Join(problems, " and ") + ". Run bitfab-replay --cloud-update and commit the workflow it updates")
+		runner.warn("This workflow " + strings.Join(problems, " and ") + ". Run bitfab-run-scenarios --cloud-update and commit the workflow it updates")
 	}
 }
 
@@ -1140,7 +1140,7 @@ func (runner *cloudRunner) githubRunIdentity() (string, error) {
 	address := runner.getenv("ACTIONS_ID_TOKEN_REQUEST_URL")
 	bearer := runner.getenv("ACTIONS_ID_TOKEN_REQUEST_TOKEN")
 	if address == "" || bearer == "" {
-		return "", &cloudCommandError{message: "The workflow does not grant id-token: write, so this run cannot prove to Bitfab which run it is; run bitfab-replay --cloud-update to add it"}
+		return "", &cloudCommandError{message: "The workflow does not grant id-token: write, so this run cannot prove to Bitfab which run it is; run bitfab-run-scenarios --cloud-update to add it"}
 	}
 	separator := "?"
 	if strings.Contains(address, "?") {

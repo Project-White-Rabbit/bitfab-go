@@ -19086,7 +19086,7 @@ var ACTIONS = {
 var NO_GITHUB = "Cloud replay needs access to GitHub. Any one of these works: log in with the GitHub CLI (gh auth login); set GH_TOKEN to a token that can push to the repository and run its Actions; or push to github.com over https once, so git stores a credential for it";
 var HELP = `Cloud replay: run the replay you run locally on GitHub Actions by adding --cloud.
 
-  bitfab-replay --registry scripts/replay.ts classify --trace-ids UUID --cloud
+  bitfab-run-scenarios --registry scripts/replay.ts classify --trace-ids UUID --cloud
 
 Every replay option works as it does locally, including --dry-run and --fail-on-error,
 and your SDK checks them before anything is uploaded. The runner replays a snapshot of
@@ -19797,7 +19797,7 @@ function findWorkflow(root) {
 function refuseOldSetup(root) {
   if (existsSync(within(root, OLD_CONFIG))) {
     throw new ValueError(
-      `This cloud replay setup was made by an older SDK. Delete ${OLD_CONFIG} and ${WORKFLOW_DIRECTORY}/${WORKFLOW}, then run bitfab-replay --cloud-init`
+      `This cloud replay setup was made by an older SDK. Delete ${OLD_CONFIG} and ${WORKFLOW_DIRECTORY}/${WORKFLOW}, then run bitfab-run-scenarios --cloud-init`
     );
   }
 }
@@ -19806,7 +19806,7 @@ function setupWorkflow(root) {
   const name = findWorkflow(root);
   if (name === null) {
     throw new ValueError(
-      `No ${WORKFLOW_DIRECTORY}/${WORKFLOW} yet. Run bitfab-replay --cloud-init, or ask your coding agent for bitfab:setup cloud`
+      `No ${WORKFLOW_DIRECTORY}/${WORKFLOW} yet. Run bitfab-run-scenarios --cloud-init, or ask your coding agent for bitfab:setup cloud`
     );
   }
   return name;
@@ -19976,7 +19976,7 @@ function parse(argv) {
   } else {
     if (replay.length === 0) {
       throw new ValueError(
-        "Add --cloud to the replay command you run locally, such as bitfab-replay --registry scripts/replay.ts classify --trace-ids UUID --cloud"
+        "Add --cloud to the replay command you run locally, such as bitfab-run-scenarios --registry scripts/replay.ts classify --trace-ids UUID --cloud"
       );
     }
     const timeout = cloud["--cloud-timeout"];
@@ -20062,7 +20062,7 @@ function validateEnvironment(values) {
     }
     if (SECRET_ENV_NAME.test(name)) {
       throw new ValueError(
-        `${name} looks like a secret, and ${ENV_FLAG} values are stored in the snapshot commit on GitHub. Map it in the workflow's replay step env from a GitHub secret instead, then set it with bitfab-replay --cloud-secrets`
+        `${name} looks like a secret, and ${ENV_FLAG} values are stored in the snapshot commit on GitHub. Map it in the workflow's replay step env from a GitHub secret instead, then set it with bitfab-run-scenarios --cloud-secrets`
       );
     }
     if (value.includes("\0") || value.includes("\n") || value.includes("\r")) {
@@ -20070,7 +20070,7 @@ function validateEnvironment(values) {
     }
     if (URL_PASSWORD.test(value)) {
       throw new ValueError(
-        `${name} holds a URL with a password, and ${ENV_FLAG} values are stored in the snapshot commit on GitHub. Map it in the workflow's replay step env from a GitHub secret instead, then set it with bitfab-replay --cloud-secrets`
+        `${name} holds a URL with a password, and ${ENV_FLAG} values are stored in the snapshot commit on GitHub. Map it in the workflow's replay step env from a GitHub secret instead, then set it with bitfab-run-scenarios --cloud-secrets`
       );
     }
   }
@@ -20088,7 +20088,7 @@ function workflowEnvironmentConflicts(root, values) {
   const conflicts = Object.keys(values).filter((name) => Object.hasOwn(mapped, name)).sort();
   if (conflicts.length > 0) {
     throw new ValueError(
-      `The workflow already reads ${conflicts.join(", ")} from a GitHub secret, so a replay cannot set it; update the secret with bitfab-replay --cloud-secrets`
+      `The workflow already reads ${conflicts.join(", ")} from a GitHub secret, so a replay cannot set it; update the secret with bitfab-run-scenarios --cloud-secrets`
     );
   }
 }
@@ -20115,7 +20115,7 @@ function replayCommand() {
   }
   if (!Array.isArray(value) || value.length === 0 || !value.every((part) => isString(part) && part !== "")) {
     throw new ValueError(
-      "Start the replay step with the SDK's bitfab-replay command and --cloud-execute, so the runner knows how to start the replay"
+      "Start the replay step with the SDK's bitfab-run-scenarios command and --cloud-execute, so the runner knows how to start the replay"
     );
   }
   return value;
@@ -20896,13 +20896,13 @@ async function issueKeyToken(root, record, text) {
   const shared = "so the run uses the workflow's BITFAB_API_KEY secret";
   if (!declaredInputs(text).has(KEY_INPUT)) {
     progress(
-      `The workflow takes no ${KEY_INPUT} input, ${shared}. To replay as yourself, run bitfab-replay --cloud-update, which adds the ${KEY_INPUT} input to the workflow`
+      `The workflow takes no ${KEY_INPUT} input, ${shared}. To replay as yourself, run bitfab-run-scenarios --cloud-update, which adds the ${KEY_INPUT} input to the workflow`
     );
     return {};
   }
   if (!grantsIdToken(text)) {
     progress(
-      `The workflow does not grant id-token: write, so its run cannot prove to Bitfab which run it is, ${shared}. To replay as yourself, run bitfab-replay --cloud-update, which adds it`
+      `The workflow does not grant id-token: write, so its run cannot prove to Bitfab which run it is, ${shared}. To replay as yourself, run bitfab-run-scenarios --cloud-update, which adds it`
     );
     return {};
   }
@@ -20945,7 +20945,7 @@ async function githubRunIdentity() {
   const bearer = process.env.ACTIONS_ID_TOKEN_REQUEST_TOKEN;
   if (!url || !bearer) {
     throw new CommandError(
-      "The workflow does not grant id-token: write, so this run cannot prove to Bitfab which run it is; run bitfab-replay --cloud-update to add it"
+      "The workflow does not grant id-token: write, so this run cannot prove to Bitfab which run it is; run bitfab-run-scenarios --cloud-update to add it"
     );
   }
   const separator = url.includes("?") ? "&" : "?";
@@ -21127,7 +21127,7 @@ function refuseGitCodeChange(replay, where) {
   const kind = flagValue(replay, CODE_CHANGE_FLAG);
   if (kind !== null && CHECKOUT_ONLY_CODE_CHANGES.includes(kind)) {
     throw new ValueError(
-      `${where} as it is on GitHub, with no snapshot of a checkout, so --code-change ${kind} has nothing to compare against there; pass --code-change default-branch, --code-change ref with ${CODE_CHANGE_BASE_FLAG}, --code-change skip, or --code-change manual with --code-change-file, or start it with bitfab-replay --cloud and no --cloud-ref, which resolves ${kind} from your checkout before upload`
+      `${where} as it is on GitHub, with no snapshot of a checkout, so --code-change ${kind} has nothing to compare against there; pass --code-change default-branch, --code-change ref with ${CODE_CHANGE_BASE_FLAG}, --code-change skip, or --code-change manual with --code-change-file, or start it with bitfab-run-scenarios --cloud and no --cloud-ref, which resolves ${kind} from your checkout before upload`
     );
   }
   if (kind === "ref" && !BRANCH_NAME.test(flagValue(replay, CODE_CHANGE_BASE_FLAG) ?? "")) {
@@ -21701,7 +21701,7 @@ function refuseUnfollowed(root, repo, workflow, request, allowed, reason) {
   const location = `${WORKFLOW_DIRECTORY}/${workflow}`;
   if (!startsOnPush(readFileSync2(within(root, location), "utf8"))) {
     throw new ValueError(
-      `${reason}. Without it a replay can still run, with no updates here, once ${location} also starts on a push to a ${PREFIX} branch: run bitfab-replay --cloud-update and commit the workflow it updates`
+      `${reason}. Without it a replay can still run, with no updates here, once ${location} also starts on a push to a ${PREFIX} branch: run bitfab-run-scenarios --cloud-update and commit the workflow it updates`
     );
   }
   if (request.fullOutput === true) {
@@ -22233,7 +22233,7 @@ function snapshotRequest(root, commit) {
   }
   if (process.env.GITHUB_REF_NAME !== PREFIX + String(request.id ?? "None")) {
     throw new ValueError(
-      "The runner replays only the snapshot branch its request names; start replays with bitfab-replay --cloud"
+      "The runner replays only the snapshot branch its request names; start replays with bitfab-run-scenarios --cloud"
     );
   }
   validateArguments(request.args);
@@ -22283,7 +22283,7 @@ function dispatchedRequest() {
   const text = String(inputs.request || "").trim();
   if (text === "" || text === "-") {
     throw new ValueError(
-      `A replay of ${branch} takes its request from the workflow_dispatch request input, and this run has none; start replays with bitfab-replay --cloud, or --cloud --cloud-ref ${branch} to replay the branch as it is`
+      `A replay of ${branch} takes its request from the workflow_dispatch request input, and this run has none; start replays with bitfab-run-scenarios --cloud, or --cloud --cloud-ref ${branch} to replay the branch as it is`
     );
   }
   const request = decodeRequest(text);
@@ -22351,7 +22351,7 @@ function checkOutSnapshotBase(root, commit, branch) {
       throw error;
     }
     print(
-      "This checkout does not include the commit the snapshot was taken on, so the experiment records no code change and the snapshot commit instead of your branch; set fetch-depth: 2 on the workflow's checkout step, or run bitfab-replay --cloud-update"
+      "This checkout does not include the commit the snapshot was taken on, so the experiment records no code change and the snapshot commit instead of your branch; set fetch-depth: 2 on the workflow's checkout step, or run bitfab-run-scenarios --cloud-update"
     );
     return null;
   }
@@ -22511,7 +22511,7 @@ function fetchedBase(root, ref, token) {
     if (!(error instanceof CommandError || error instanceof TimeoutExpired)) {
       throw error;
     }
-    const hint = token ? "check that it exists on GitHub" : `the workflow passes no ${GIT_TOKEN_ENV} to fetch it with, so run bitfab-replay --cloud-update and commit the workflow it updates`;
+    const hint = token ? "check that it exists on GitHub" : `the workflow passes no ${GIT_TOKEN_ENV} to fetch it with, so run bitfab-run-scenarios --cloud-update and commit the workflow it updates`;
     throw new ValueError(
       `Could not fetch ${ref} from origin to compare against (${error.message}); ${hint}, or pass --code-change skip`
     );
@@ -22568,7 +22568,7 @@ function warnIfWorkflowOutdated() {
   }
   if (problems.length > 0) {
     runnerWarning(
-      `This workflow ${problems.join(" and ")}. Run bitfab-replay --cloud-update and commit the workflow it updates`
+      `This workflow ${problems.join(" and ")}. Run bitfab-run-scenarios --cloud-update and commit the workflow it updates`
     );
   }
 }
@@ -22666,7 +22666,7 @@ function checkSecrets(root) {
     const lines = splitLines(process.env[name] ?? "").slice(1);
     if (lines.some((line) => line.trim().length > 0 && line.trim().length < 4)) {
       print(
-        `::warning title=Bitfab replay::${name} has a line of three characters or fewer, such as a lone brace in multi-line JSON, and GitHub masks that text everywhere in this log. Store it on one line; bitfab-replay --cloud-secrets does this for JSON`
+        `::warning title=Bitfab replay::${name} has a line of three characters or fewer, such as a lone brace in multi-line JSON, and GitHub masks that text everywhere in this log. Store it on one line; bitfab-run-scenarios --cloud-secrets does this for JSON`
       );
     }
   }
@@ -23065,7 +23065,7 @@ function secretValue(value) {
 async function configureSecrets(argv) {
   const args = parseOptions(
     {
-      prog: "bitfab-replay --cloud-secrets",
+      prog: "bitfab-run-scenarios --cloud-secrets",
       description: "Copy named values from local environment files into the GitHub Actions secrets the cloud replay workflow reads. Values are piped to the GitHub CLI on standard input and never printed, logged, or passed as arguments. Without the GitHub CLI, it lists the secrets to create by hand and where.",
       positional: {
         name: "names",
@@ -23311,7 +23311,7 @@ function detectLanguage(root, start) {
   const [, found] = findUpward(root, start, Object.keys(markers));
   if (found === null) {
     throw new ValueError(
-      "Could not tell which Bitfab SDK this project uses; run --cloud-init through your SDK's bitfab-replay command"
+      "Could not tell which Bitfab SDK this project uses; run --cloud-init through your SDK's bitfab-run-scenarios command"
     );
   }
   return markers[found];
@@ -23404,10 +23404,10 @@ function typescriptProject(root, start) {
     { ...stepDirectory(root, directory ?? start), run: install }
   );
   const run = {
-    pnpm: "pnpm exec bitfab-replay",
-    bun: "bunx bitfab-replay",
-    yarn: "yarn bitfab-replay",
-    npm: "npx --no-install bitfab-replay"
+    pnpm: "pnpm exec bitfab-run-scenarios",
+    bun: "bunx bitfab-run-scenarios",
+    yarn: "yarn bitfab-run-scenarios",
+    npm: "npx --no-install bitfab-run-scenarios"
   }[manager];
   return [steps, run];
 }
@@ -23426,7 +23426,7 @@ function pythonProject(root, start) {
   if (lockfile === "uv.lock") {
     return [
       [{ uses: ACTIONS.uv }, { ...location, run: "uv sync --frozen" }],
-      "uv run bitfab-replay"
+      "uv run bitfab-run-scenarios"
     ];
   }
   if (lockfile === "poetry.lock") {
@@ -23438,11 +23438,11 @@ function pythonProject(root, start) {
           run: "pipx install poetry && poetry install --no-interaction"
         }
       ],
-      "poetry run bitfab-replay"
+      "poetry run bitfab-run-scenarios"
     ];
   }
   const install = lockfile === "requirements.txt" ? "pip install -r requirements.txt" : "pip install .";
-  return [[python, { ...location, run: install }], "bitfab-replay"];
+  return [[python, { ...location, run: install }], "bitfab-run-scenarios"];
 }
 function rubyVersion(file) {
   const text = readFileSync5(file, "utf8");
@@ -23470,7 +23470,7 @@ function rubyProject(root, start) {
         }
       }
     ],
-    "bundle exec bitfab-replay"
+    "bundle exec bitfab-run-scenarios"
   ];
 }
 function goRegistryCommand(root, start) {
@@ -23836,7 +23836,7 @@ async function leftoverKeySecretReport(root, text, remove) {
     return [
       { oldKeySecrets: found.map((secret) => secret.name) },
       [
-        `Delete ${found.length} ${LEFTOVER_KEY_SECRET_PREFIX}* secret${plural ? "s" : ""} an older SDK left behind when a replay could not remove ${plural ? "them" : "it"}. Each holds a copy of the Bitfab API key of the person who started that replay, and nothing reads them now. Run bitfab-replay --cloud-update --remove-old-key-secrets, or delete them at ${pages}`
+        `Delete ${found.length} ${LEFTOVER_KEY_SECRET_PREFIX}* secret${plural ? "s" : ""} an older SDK left behind when a replay could not remove ${plural ? "them" : "it"}. Each holds a copy of the Bitfab API key of the person who started that replay, and nothing reads them now. Run bitfab-run-scenarios --cloud-update --remove-old-key-secrets, or delete them at ${pages}`
       ]
     ];
   }
@@ -23971,7 +23971,7 @@ async function updateWorkflow(root, workflowPath, { removeOldKeySecrets = false 
 async function initialize(argv, name = "--cloud-init") {
   const args = parseOptions(
     {
-      prog: `bitfab-replay ${name}`,
+      prog: `bitfab-run-scenarios ${name}`,
       description: "Write .github/workflows/bitfab-replay.yml, the only file cloud replay keeps in the repository, and list what is left to do. It detects the runtime, package manager, install command, and replay command from the directory you run it in. On an existing workflow it only adds what a newer SDK needs (the execution_id and key_id inputs, the push trigger and the condition that skips a duplicate push run, the run name, the id-token: write permission, and the BITFAB_REPLAY_GIT_TOKEN line that lets a --cloud-ref or dispatched replay fetch the branch it compares against), removes the BITFAB_REPLAY_BITFAB_API_KEY line older SDKs wrote, lists what it changed, and lists the BITFAB_REPLAY_KEY_* secrets older SDKs left in the repository; edit it directly for anything else.",
       options: [
         {
@@ -23994,7 +23994,7 @@ async function initialize(argv, name = "--cloud-init") {
         {
           flag: "--run",
           kind: "value",
-          help: `Command that starts the SDK's bitfab-replay on the runner, such as "pnpm exec bitfab-replay"; detected for every SDK, including the Go program that calls RunCloudReplayCLI`
+          help: `Command that starts the SDK's bitfab-run-scenarios on the runner, such as "pnpm exec bitfab-run-scenarios"; detected for every SDK, including the Go program that calls RunCloudReplayCLI`
         },
         {
           flag: "--runs-on",
@@ -24095,7 +24095,7 @@ async function initialize(argv, name = "--cloud-init") {
     reviewPushTriggers: triggers,
     next: [
       "Compare the install steps with your CI and add anything detection missed, such as a build or code-generation step",
-      `Create the secrets ${secrets.join(", ")} at ${where}, or copy them from a local file with bitfab-replay --cloud-secrets --env-file .env`,
+      `Create the secrets ${secrets.join(", ")} at ${where}, or copy them from a local file with bitfab-run-scenarios --cloud-secrets --env-file .env`,
       ...triggers.length > 0 ? [
         `Keep bitfab-replay/** branches from triggering ${triggers.join(", ")}`
       ] : [],

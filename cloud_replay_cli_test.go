@@ -33,7 +33,7 @@ func TestCloudShipsHelperInsteadOfReadingRepository(t *testing.T) {
 	if !errors.As(err, &exit) || exit.ExitCode() != 1 {
 		t.Fatalf("expected exit 1, got %v", err)
 	}
-	if !strings.Contains(errOutput.String(), "Run bitfab-replay --cloud-init") {
+	if !strings.Contains(errOutput.String(), "Run bitfab-run-scenarios --cloud-init") {
 		t.Fatalf("missing setup message: %s", errOutput.String())
 	}
 }

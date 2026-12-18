@@ -764,7 +764,7 @@
       "expect": {
         "exitCode": 1,
         "stderr": [
-          "Cloud replay: The workflow already reads FEATURE_FLAG from a GitHub secret, so a replay cannot set it; update the secret with bitfab-replay --cloud-secrets"
+          "Cloud replay: The workflow already reads FEATURE_FLAG from a GitHub secret, so a replay cannot set it; update the secret with bitfab-run-scenarios --cloud-secrets"
         ],
         "replayed": false
       }
@@ -772,7 +772,7 @@
     {
       "name": "an empty secret the workflow maps stops the run",
       "files": {
-        ".github/workflows/bitfab-replay.yml": "jobs:\n  replay:\n    steps:\n      - run: bitfab-replay --cloud-execute\n        env:\n          OPENAI_API_KEY: \"${{ secrets['BITFAB_CLOUD_OPENAI_API_KEY'] }}\"\n"
+        ".github/workflows/bitfab-replay.yml": "jobs:\n  replay:\n    steps:\n      - run: bitfab-run-scenarios --cloud-execute\n        env:\n          OPENAI_API_KEY: \"${{ secrets['BITFAB_CLOUD_OPENAI_API_KEY'] }}\"\n"
       },
       "env": {
         "OPENAI_API_KEY": ""
@@ -1028,7 +1028,7 @@
       "expect": {
         "exitCode": 1,
         "stderr": [
-          "Cloud replay: The runner replays only the snapshot branch its request names; start replays with bitfab-replay --cloud"
+          "Cloud replay: The runner replays only the snapshot branch its request names; start replays with bitfab-run-scenarios --cloud"
         ],
         "replayed": false
       }
@@ -1219,7 +1219,7 @@
         "exitCode": 1,
         "stderr": [
           "Cloud replay: Could not fetch no-such-branch from origin to compare against (",
-          "the workflow passes no BITFAB_REPLAY_GIT_TOKEN to fetch it with, so run bitfab-replay --cloud-update and commit the workflow it updates, or pass --code-change skip"
+          "the workflow passes no BITFAB_REPLAY_GIT_TOKEN to fetch it with, so run bitfab-run-scenarios --cloud-update and commit the workflow it updates, or pass --code-change skip"
         ],
         "replayed": false
       }
@@ -1401,7 +1401,7 @@
       "expect": {
         "exitCode": 0,
         "stdout": [
-          "::warning title=Bitfab replay::The workflow does not grant id-token: write, so this run cannot prove to Bitfab which run it is; run bitfab-replay --cloud-update to add it, so this run uses the workflow's BITFAB_API_KEY secret"
+          "::warning title=Bitfab replay::The workflow does not grant id-token: write, so this run cannot prove to Bitfab which run it is; run bitfab-run-scenarios --cloud-update to add it, so this run uses the workflow's BITFAB_API_KEY secret"
         ],
         "replayed": {
           "env": {
