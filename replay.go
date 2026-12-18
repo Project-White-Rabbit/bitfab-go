@@ -274,8 +274,11 @@ type ReplayOptions struct {
 	// is refused before any request is sent.
 	ExperimentGroupName string
 	// BaselineExperimentID is the earlier experiment this run is compared
-	// against. When unset, the original traces are the baseline. The
-	// server refuses an experiment outside the caller's organization.
+	// against. The server refuses an experiment outside the caller's
+	// organization. When unset, the run is compared against the last matching
+	// experiment on the trace function's baseline branch, or against the
+	// original traces when there is none. Set it to "original-traces" to
+	// always compare against the original traces.
 	BaselineExperimentID string
 	// SkipExperimentGroup runs the replay without an experiment group, for
 	// scripts and schedules whose runs should not be grouped. It cannot be

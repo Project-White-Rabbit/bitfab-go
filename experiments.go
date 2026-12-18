@@ -70,12 +70,12 @@ type Experiment struct {
 	CodeChangeTotals      *CodeChangeTotals `json:"codeChangeTotals"`
 	ExperimentGroupID     *string           `json:"experimentGroupId"`
 	ExperimentGroupName   *string           `json:"experimentGroupName"`
-	// BaselineExperimentID is the experiment chosen as this run's baseline,
-	// or nil when none was chosen and the summary falls back to the first
-	// finished experiment in the group, then to the original traces.
+	// BaselineExperimentID is the experiment this run is compared against,
+	// either chosen or picked by default from the trace function's baseline
+	// branch. It is nil when the run is compared against its original traces.
 	BaselineExperimentID *string `json:"baselineExperimentId"`
-	// BaselineExperimentName is the chosen baseline experiment's name, or nil
-	// when no baseline was chosen or it has no name.
+	// BaselineExperimentName is the baseline experiment's name, or nil when
+	// there is none or it has no name.
 	BaselineExperimentName *string           `json:"baselineExperimentName"`
 	DatasetID              *string           `json:"datasetId"`
 	DatasetName            *string           `json:"datasetName"`
