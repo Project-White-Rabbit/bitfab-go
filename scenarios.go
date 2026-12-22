@@ -322,13 +322,6 @@ type SaveScenarioParams struct {
 	// ClearActualOutcome removes the saved actual outcome by sending null.
 	// Setting it together with ActualOutcome is refused.
 	ClearActualOutcome bool `json:"-"`
-	// CategoryIDs replaces the whole set of categories the scenario is filed
-	// under. Nil leaves the saved set untouched. Use ClearCategoryIDs to empty it.
-	// An id outside the organization fails the save.
-	CategoryIDs []string `json:"-"`
-	// ClearCategoryIDs files the scenario under no categories by sending an
-	// empty list. Setting it together with CategoryIDs is refused.
-	ClearCategoryIDs bool `json:"-"`
 	// Records replaces the scenario's records whole. Bitfab looks for each
 	// record's Quote, or failing that its Text, in the run's spans and saves
 	// the span it shows up in. Nil leaves the saved records untouched, and a
@@ -346,8 +339,7 @@ func (update SaveScenarioParams) payload() (map[string]any, error) {
 		return nil, errors.New("bitfab: scenario sources can only be saved together with records")
 	}
 	if update.Records != nil && (update.Name != nil || update.Description != nil || update.Trigger != nil ||
-		update.Data != nil || update.AppendData != nil || update.ActualOutcome != nil || update.ClearActualOutcome ||
-		update.CategoryIDs != nil || update.ClearCategoryIDs) {
+		update.Data != nil || update.AppendData != nil || update.ActualOutcome != nil || update.ClearActualOutcome) {
 		return nil, errors.New("bitfab: scenario records must be saved on their own, with only sources beside them")
 	}
 	if update.Data != nil && update.AppendData != nil {
@@ -359,13 +351,10 @@ func (update SaveScenarioParams) payload() (map[string]any, error) {
 	if update.ActualOutcome != nil && update.ClearActualOutcome {
 		return nil, errors.New("bitfab: cannot set and clear a scenario actual outcome together")
 	}
-	if update.CategoryIDs != nil && update.ClearCategoryIDs {
-		return nil, errors.New("bitfab: cannot set and clear scenario categories together")
-	}
 	if update.Name == nil && update.Description == nil && update.Trigger == nil && update.Data == nil &&
 		update.AppendData == nil && update.ActualOutcome == nil && !update.ClearActualOutcome &&
-		update.CategoryIDs == nil && !update.ClearCategoryIDs && update.Records == nil {
-		return nil, errors.New("bitfab: a scenario update must set at least one of name, description, trigger, data, appendData, actualOutcome, categoryIds, or records")
+		update.Records == nil {
+		return nil, errors.New("bitfab: a scenario update must set at least one of name, description, trigger, data, appendData, actualOutcome, or records")
 	}
 	if update.Data != nil {
 		data := *update.Data
@@ -383,11 +372,6 @@ func (update SaveScenarioParams) payload() (map[string]any, error) {
 	}
 	if update.ClearActualOutcome {
 		payload["actualOutcome"] = nil
-	}
-	if update.ClearCategoryIDs {
-		payload["categoryIds"] = []string{}
-	} else if update.CategoryIDs != nil {
-		payload["categoryIds"] = update.CategoryIDs
 	}
 	if update.Records != nil {
 		payload["records"] = update.Records

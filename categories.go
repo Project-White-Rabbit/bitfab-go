@@ -36,26 +36,6 @@ type CategoriesClient struct {
 	httpClient *httpClient
 }
 
-// AssertionCategorySummary identifies a category returned with an assertion.
-//
-// Deprecated: Use CategorySummary instead.
-type AssertionCategorySummary = CategorySummary
-
-// AssertionCategory is an organization-scoped grouping.
-//
-// Deprecated: Use Category instead.
-type AssertionCategory = Category
-
-// SaveAssertionCategoryParams creates a category or updates ID in place.
-//
-// Deprecated: Use SaveCategoryParams instead.
-type SaveAssertionCategoryParams = SaveCategoryParams
-
-// AssertionCategoriesClient manages the organization's categories.
-//
-// Deprecated: Use CategoriesClient instead.
-type AssertionCategoriesClient = CategoriesClient
-
 func categoryPath(id string) string {
 	return categoriesPath + "/" + url.PathEscape(id)
 }

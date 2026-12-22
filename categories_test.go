@@ -84,20 +84,3 @@ func TestCategories_SavePreservesOmittedAndSendsEmptyDescription(t *testing.T) {
 		t.Fatalf("empty description not sent: %+v", requests[1].body)
 	}
 }
-
-func TestCategories_DeprecatedAssertionCategoriesIsTheSameClient(t *testing.T) {
-	server := newDatasetsServer(t, func(datasetRequest) any {
-		return map[string]any{"categories": []any{}}
-	})
-	client := NewClient("test-key", WithServiceURL(server.URL))
-	if client.AssertionCategories != client.Categories {
-		t.Fatal("AssertionCategories is not the Categories client")
-	}
-	var legacy *AssertionCategoriesClient = client.AssertionCategories
-	if _, err := legacy.List(context.Background()); err != nil {
-		t.Fatal(err)
-	}
-	if requests := server.recorded(); len(requests) != 1 || requests[0].path != "/api/sdk/categories" {
-		t.Fatalf("requests = %+v", requests)
-	}
-}

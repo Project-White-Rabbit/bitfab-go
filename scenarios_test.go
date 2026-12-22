@@ -268,7 +268,6 @@ func TestScenarios_SaveRejectsInvalidUpdatesBeforeWriting(t *testing.T) {
 		"setAndClearActualOutcome": {
 			ActualOutcome: &ScenarioActualOutcome{Summary: "done"}, ClearActualOutcome: true,
 		},
-		"setAndClearCategoryIDs": {CategoryIDs: []string{"category-1"}, ClearCategoryIDs: true},
 	}
 	for name, update := range updates {
 		if _, err := client.Traces.SaveScenario(context.Background(), update); err == nil {
@@ -377,51 +376,6 @@ func TestScenarios_GetDecodesCategories(t *testing.T) {
 	}
 }
 
-func TestScenarios_SaveCategoryIDs(t *testing.T) {
-	cases := map[string]struct {
-		params SaveScenarioParams
-		want   map[string]any
-	}{
-		"replace": {
-			params: SaveScenarioParams{CategoryIDs: []string{"category-1", "category-2"}},
-			want:   map[string]any{"categoryIds": []any{"category-1", "category-2"}},
-		},
-		"clear": {
-			params: SaveScenarioParams{ClearCategoryIDs: true},
-			want:   map[string]any{"categoryIds": []any{}},
-		},
-		"emptyNonNilSlice": {
-			params: SaveScenarioParams{CategoryIDs: []string{}},
-			want:   map[string]any{"categoryIds": []any{}},
-		},
-	}
-	for name, tc := range cases {
-		t.Run(name, func(t *testing.T) {
-			server := newDatasetsServer(t, func(datasetRequest) any { return testScenarioResponse() })
-			client := NewClient("test-key", WithServiceURL(server.URL))
-			tc.params.TraceID = "trace-1"
-			if _, err := client.Traces.SaveScenario(context.Background(), tc.params); err != nil {
-				t.Fatal(err)
-			}
-			if body := server.recorded()[0].body; !reflect.DeepEqual(body, tc.want) {
-				t.Fatalf("body = %#v, want %#v", body, tc.want)
-			}
-		})
-	}
-}
-
-func TestScenarios_SaveLeavesOutCategoryIDsWhenOmitted(t *testing.T) {
-	server := newDatasetsServer(t, func(datasetRequest) any { return testScenarioResponse() })
-	client := NewClient("test-key", WithServiceURL(server.URL))
-	name := "Late flight"
-	if _, err := client.Traces.SaveScenario(context.Background(), SaveScenarioParams{TraceID: "trace-1", Name: &name}); err != nil {
-		t.Fatal(err)
-	}
-	if _, present := server.recorded()[0].body["categoryIds"]; present {
-		t.Fatalf("body = %#v, want no categoryIds", server.recorded()[0].body)
-	}
-}
-
 func TestScenarios_SaveSendsRecordsAndSources(t *testing.T) {
 	server := newDatasetsServer(t, func(datasetRequest) any { return testScenarioResponse() })
 	client := NewClient("test-key", WithServiceURL(server.URL))
@@ -516,7 +470,6 @@ func TestScenarios_SaveRefusesRecordsMixedWithOtherFields(t *testing.T) {
 		"sourcesWithoutRecords": {Sources: &ScenarioDataSources{FrameAt: "2026-10-01T11:59:00.000Z"}},
 		"recordsWithName":       {Records: []ScenarioRecordInput{}, Name: &name},
 		"recordsWithData":       {Records: []ScenarioRecordInput{}, Data: &ScenarioData{Topic: "travel"}},
-		"recordsWithClearIDs":   {Records: []ScenarioRecordInput{}, ClearCategoryIDs: true},
 	}
 	for name, update := range updates {
 		update.TraceID = "trace-1"
