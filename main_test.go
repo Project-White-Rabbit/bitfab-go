@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"os"
+	"path/filepath"
 	"testing"
 )
 
@@ -37,7 +38,15 @@ func TestMain(m *testing.M) {
 		panic(err)
 	}
 	os.Setenv("HOME", home)
+	directory, err := os.Getwd()
+	if err != nil {
+		panic(err)
+	}
+	os.Setenv("GIT_CEILING_DIRECTORIES", filepath.Dir(directory))
 	code := m.Run()
 	os.RemoveAll(home)
+	if processRegistryDirectory != "" {
+		os.RemoveAll(processRegistryDirectory)
+	}
 	os.Exit(code)
 }

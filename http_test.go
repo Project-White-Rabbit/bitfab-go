@@ -231,10 +231,12 @@ func TestHTTPClient_LazyTransport(t *testing.T) {
 }
 
 func TestHTTPClient_Flush_Timeout(t *testing.T) {
+	release := make(chan struct{})
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		time.Sleep(10 * time.Second)
+		<-release
 	}))
 	defer server.Close()
+	defer close(release)
 
 	hc := newHTTPClient("test-key", server.URL)
 	hc.sendSpanPayload(map[string]any{"test": true})

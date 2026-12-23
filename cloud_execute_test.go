@@ -19,6 +19,7 @@ import (
 	"regexp"
 	"strings"
 	"sync"
+	"syscall"
 	"testing"
 	"time"
 )
@@ -494,8 +495,16 @@ func TestSharedCloudRunnerCases(t *testing.T) {
 
 func TestCloudExecuteStopsAReplayPastItsTimeoutWithItsWholeProcessGroup(t *testing.T) {
 	directory := t.TempDir()
-	marker := filepath.Join(directory, "grandchild-alive")
-	script := "(sleep 3; touch " + marker + ") & echo '[replay] Experiment 33333333-3333-4333-8333-333333333333: running' >&2; sleep 30"
+	heldOpen := filepath.Join(directory, "held-open")
+	if output, err := exec.Command("mkfifo", heldOpen).CombinedOutput(); err != nil {
+		t.Fatalf("mkfifo: %v %s", err, output)
+	}
+	pipe, err := syscall.Open(heldOpen, syscall.O_RDONLY|syscall.O_NONBLOCK, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer syscall.Close(pipe)
+	script := "(echo started >&3; exec sleep 30) 3> " + heldOpen + " & echo '[replay] Experiment 33333333-3333-4333-8333-333333333333: running' >&2; sleep 30"
 	var output bytes.Buffer
 	runner := &cloudRunner{ctx: context.Background(), env: map[string]string{}, stdout: &output, stderr: io.Discard, runInterrupts: make(chan struct{}, 1)}
 	for _, entry := range os.Environ() {
@@ -520,9 +529,28 @@ func TestCloudExecuteStopsAReplayPastItsTimeoutWithItsWholeProcessGroup(t *testi
 	if code == 0 || stdout != "" || omitted != 0 {
 		t.Fatalf("code %d stdout %q omitted %d", code, stdout, omitted)
 	}
-	time.Sleep(3500 * time.Millisecond)
-	if _, err := os.Stat(marker); err == nil {
-		t.Fatal("the replay's background child outlived the timeout")
+	received := []byte{}
+	deadline := time.Now().Add(10 * time.Second)
+	for {
+		chunk := make([]byte, 1024)
+		count, err := syscall.Read(pipe, chunk)
+		if err == nil && count == 0 {
+			break
+		}
+		if err == nil {
+			received = append(received, chunk[:count]...)
+			continue
+		}
+		if !errors.Is(err, syscall.EAGAIN) && !errors.Is(err, syscall.EINTR) {
+			t.Fatal(err)
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("the replay's background child outlived the timeout")
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	if string(received) != "started\n" {
+		t.Fatalf("the background child wrote %q", received)
 	}
 }
 

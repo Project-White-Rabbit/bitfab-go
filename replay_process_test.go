@@ -16,12 +16,33 @@ import (
 	"time"
 )
 
-func TestReplayProcessesRunFreshWorkersWithOneExperiment(t *testing.T) {
-	binary := filepath.Join(t.TempDir(), "registry")
-	build := exec.Command("go", "build", "-o", binary, "./testdata/process_registry")
-	if output, err := build.CombinedOutput(); err != nil {
-		t.Fatalf("build: %v %s", err, output)
+var processRegistryDirectory string
+
+var buildProcessRegistry = sync.OnceValues(func() (string, error) {
+	directory, err := os.MkdirTemp("", "bitfab-go-process-registry-")
+	if err != nil {
+		return "", err
 	}
+	processRegistryDirectory = directory
+	binary := filepath.Join(directory, "registry")
+	output, err := exec.Command("go", "build", "-o", binary, "./testdata/process_registry").CombinedOutput()
+	if err != nil {
+		return "", fmt.Errorf("build: %w %s", err, output)
+	}
+	return binary, nil
+})
+
+func processRegistryBinary(t *testing.T) string {
+	t.Helper()
+	binary, err := buildProcessRegistry()
+	if err != nil {
+		t.Fatal(err)
+	}
+	return binary
+}
+
+func TestReplayProcessesRunFreshWorkersWithOneExperiment(t *testing.T) {
+	binary := processRegistryBinary(t)
 	for _, mode := range []string{"success", "function-error", "timeout", "hook-error", "dry-run"} {
 		t.Run(mode, func(t *testing.T) {
 			state := &replayTestServerState{}
@@ -184,11 +205,7 @@ func TestReplayChildDeliveryTimeoutDefaults(t *testing.T) {
 }
 
 func TestReplayChildDeliveryFailureReachesTheParent(t *testing.T) {
-	binary := filepath.Join(t.TempDir(), "registry")
-	build := exec.Command("go", "build", "-o", binary, "./testdata/process_registry")
-	if output, err := build.CombinedOutput(); err != nil {
-		t.Fatalf("build: %v %s", err, output)
-	}
+	binary := processRegistryBinary(t)
 	state := &replayTestServerState{}
 	base := replayTestHandler(t, state, replayItems())
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -219,11 +236,7 @@ func TestReplayChildDeliveryFailureReachesTheParent(t *testing.T) {
 }
 
 func TestReplayChildUnconfirmedDeliveryWarnsWithoutFailingTheRun(t *testing.T) {
-	binary := filepath.Join(t.TempDir(), "registry")
-	build := exec.Command("go", "build", "-o", binary, "./testdata/process_registry")
-	if output, err := build.CombinedOutput(); err != nil {
-		t.Fatalf("build: %v %s", err, output)
-	}
+	binary := processRegistryBinary(t)
 	state := &replayTestServerState{}
 	base := replayTestHandler(t, state, replayItems())
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

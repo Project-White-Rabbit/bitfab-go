@@ -286,12 +286,17 @@ func TestReplayCompletesWithOneWarningPerUnconfirmedReplay(t *testing.T) {
 	legacy := newLegacyCarrierServer(t, base)
 	defer legacy.Close()
 	var interrupted atomic.Bool
+	var clockSkew atomic.Int64
+	previousClock := replayClock
+	replayClock = func() time.Time { return time.Now().Add(time.Duration(clockSkew.Load())) }
+	defer func() { replayClock = previousClock }()
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case otelTracesEndpoint:
 			legacy.Config.Handler.ServeHTTP(httptest.NewRecorder(), r)
 			http.Error(w, "rejected", http.StatusBadRequest)
 		case "/api/sdk/replay/status":
+			clockSkew.Add(int64(replayPersistenceTimeout / 2))
 			writeReplayTestJSON(t, w, map[string]any{"traceIds": map[string]string{}})
 		case "/api/sdk/replay/interrupt":
 			interrupted.Store(true)
@@ -761,6 +766,7 @@ func TestPrepareReplayCallableRejectsNonFinalError(t *testing.T) {
 }
 
 func TestReplayReportsTheGitStateItRanFrom(t *testing.T) {
+	t.Setenv("GIT_CEILING_DIRECTORIES", "")
 
 	state := &replayTestServerState{}
 	server := newLegacyCarrierServer(t, replayTestHandler(t, state, nil))

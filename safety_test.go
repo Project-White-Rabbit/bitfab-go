@@ -92,8 +92,9 @@ func TestSpan_RootDrainDoesNotBlockCaller(t *testing.T) {
 	// A slow backend must not stall the user's traced call. The root-trace drain
 	// (waiting on child spans + trace completion) now runs in the background, so
 	// Span returns as soon as fn does regardless of network latency.
+	release := make(chan struct{})
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		time.Sleep(3 * time.Second)
+		<-release
 		w.WriteHeader(http.StatusOK)
 	}))
 	defer server.Close()
@@ -101,17 +102,26 @@ func TestSpan_RootDrainDoesNotBlockCaller(t *testing.T) {
 	client := NewClient("test-key", WithServiceURL(server.URL))
 	ctx := context.Background()
 
-	start := time.Now()
-	_, _ = client.Span(ctx, "root", func(ctx context.Context) (any, error) {
-		_, _ = client.Span(ctx, "child", func(ctx context.Context) (any, error) {
-			return "child", nil
+	returned := make(chan struct{})
+	go func() {
+		defer close(returned)
+		_, _ = client.Span(ctx, "root", func(ctx context.Context) (any, error) {
+			_, _ = client.Span(ctx, "child", func(ctx context.Context) (any, error) {
+				return "child", nil
+			})
+			return "root", nil
 		})
-		return "root", nil
-	})
-	elapsed := time.Since(start)
+	}()
+	blocked := false
+	select {
+	case <-returned:
+	case <-time.After(1 * time.Second):
+		blocked = true
+	}
+	close(release)
 
-	if elapsed > 1*time.Second {
-		t.Fatalf("Span blocked the caller for %v; the root drain must be async", elapsed)
+	if blocked {
+		t.Fatal("Span blocked the caller while the backend was slow; the root drain must be async")
 	}
 	// Flush so the background goroutines settle before the server closes.
 	client.FlushTraces(5 * time.Second)
