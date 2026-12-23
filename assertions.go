@@ -276,9 +276,13 @@ type AssertionVerdictEvidence struct {
 // assertion, for one Bitfab never judges; a different kind on an edit is
 // refused, so leave it empty there.
 type SaveAssertion struct {
-	ID        string
-	Assertion string
-	HumanNote *string
+	ID string
+	// InvariantID names the invariant this assertion checks. Pass it on every
+	// new assertion: some organizations already refuse one without it. Leave it empty when
+	// editing an assertion by its ID to keep the invariant it has.
+	InvariantID string
+	Assertion   string
+	HumanNote   *string
 	// Deprecated: Write the assertion specific enough to need no criteria,
 	// and put where to look in CodeHints. Still accepted, and the LLM judge
 	// still reads it on an assertion that has it.
@@ -330,6 +334,9 @@ func (assertion SaveAssertion) payload() (map[string]any, error) {
 	payload := map[string]any{"assertion": assertion.Assertion}
 	if assertion.ID != "" {
 		payload["id"] = assertion.ID
+	}
+	if assertion.InvariantID != "" {
+		payload["invariantId"] = assertion.InvariantID
 	}
 	if assertion.ClearHumanNote {
 		if assertion.HumanNote != nil {
@@ -496,7 +503,9 @@ func (t *TracesClient) GetAssertions(ctx context.Context, traceID string) (*Trac
 }
 
 // SaveAssertions upserts one original trace's assertions through the atomic
-// batch endpoint, as SaveAssertionsAll describes.
+// batch endpoint, as SaveAssertionsAll describes. Saving assertions yourself
+// will be deprecated soon: Bitfab will create them from your invariants and
+// scenarios.
 func (t *TracesClient) SaveAssertions(ctx context.Context, params SaveAssertionsParams) ([]TraceAssertion, error) {
 	return t.SaveAssertionsAll(ctx, SaveAssertionsAllParams{
 		Updates:           []TraceAssertionsUpdate{{TraceID: params.TraceID, Assertions: params.Assertions}},
@@ -516,6 +525,10 @@ func (t *TracesClient) SaveAssertions(ctx context.Context, params SaveAssertions
 // each of its SeparateAssertions as its own assertion. The assertions come
 // back in the order sent. An empty update list returns an empty slice without a
 // request.
+//
+// Pass the InvariantID each new assertion checks. Saving assertions
+// yourself will be deprecated soon: Bitfab will create them from your
+// invariants and scenarios.
 func (t *TracesClient) SaveAssertionsAll(ctx context.Context, params SaveAssertionsAllParams) ([]TraceAssertion, error) {
 	if len(params.Updates) == 0 {
 		return []TraceAssertion{}, nil

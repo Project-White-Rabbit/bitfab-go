@@ -88,6 +88,25 @@ func TestAssertions_SingularUsesBatchAndDefaultsToAgent(t *testing.T) {
 	}
 }
 
+func TestAssertions_SaveSendsTheInvariantANewAssertionChecks(t *testing.T) {
+	server := newDatasetsServer(t, func(datasetRequest) any { return map[string]any{"assertions": []any{}} })
+	client := NewClient("test-key", WithServiceURL(server.URL))
+	_, err := client.Traces.SaveAssertions(context.Background(), SaveAssertionsParams{
+		TraceID: "trace", Assertions: []SaveAssertion{{Assertion: "works", InvariantID: "invariant-1"}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := map[string]any{"source": "agent", "guidedRewrite": true, "updates": []any{
+		map[string]any{"traceId": "trace", "assertions": []any{map[string]any{
+			"assertion": "works", "invariantId": "invariant-1",
+		}}},
+	}}
+	if request := server.recorded()[0]; !reflect.DeepEqual(request.body, want) {
+		t.Fatalf("body = %#v, want %#v", request.body, want)
+	}
+}
+
 func TestAssertions_SkipGuidedRewriteSendsFalse(t *testing.T) {
 	server := newDatasetsServer(t, func(datasetRequest) any { return map[string]any{"assertions": []any{}} })
 	client := NewClient("test-key", WithServiceURL(server.URL))
