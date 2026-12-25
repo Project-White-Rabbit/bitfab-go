@@ -65,7 +65,7 @@ func (cs *CurrentSpan) AddContext(value map[string]any) {
 	cs.enrichment.contexts = append(cs.enrichment.contexts, copied)
 }
 
-// SetMetadata merges metadata into the active span, with later values for a key winning. Use it to label what the span did, for example {"delivery": "blocked"} on a message that was drafted but never sent. Values should be strings, numbers, or booleans; keys are 1 to 40 of A-Z a-z 0-9 _ . : -. Bitfab stores keys and values lowercased, returns them on Spans.List, and narrows that list with its Metadata filter. Sent even when content capture is off, like trace metadata. Safe to call outside a span or on a nil receiver (no-op).
+// SetMetadata merges metadata into the active span, with later values for a key winning. Use it to label what the span did, for example {"delivery": "blocked"} on a message that was drafted but never sent. Values should be strings, numbers, or booleans; keys are 1 to 40 of A-Z a-z 0-9 _ . : -. Bitfab returns keys and values in the case they were sent on Spans.List, and narrows that list with its Metadata filter, matched case-insensitively. Sent even when content capture is off, like trace metadata. Safe to call outside a span or on a nil receiver (no-op).
 func (cs *CurrentSpan) SetMetadata(metadata map[string]any) {
 	defer func() { recover() }()
 	if cs == nil || cs.enrichment == nil || len(metadata) == 0 {

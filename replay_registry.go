@@ -131,6 +131,11 @@ func parseRegistryCLI(registry *ReplayRegistry, args []string, stderr io.Writer)
 	}
 	fs := flag.NewFlagSet("replay", flag.ContinueOnError)
 	fs.SetOutput(stderr)
+	fs.Usage = func() {
+		fmt.Fprintf(fs.Output(), "Usage of %s:\n", fs.Name())
+		fs.PrintDefaults()
+		fmt.Fprintf(fs.Output(), "\n%s\n", cloudReplayHint)
+	}
 	fs.IntVar(&out.limit, "limit", 0, "bound the selected traces")
 	fs.IntVar(&out.attempts, "attempts", 0, "attempts per trace (1..100)")
 	fs.IntVar(&out.concurrency, "concurrency", 0, "maximum concurrent items")

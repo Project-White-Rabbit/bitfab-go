@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"net/http"
 	"net/url"
 	"strconv"
 	"strings"
@@ -33,6 +34,8 @@ type ListExperimentsParams struct {
 	CreatedAfter *time.Time
 	// CreatedBefore is an exclusive upper bound on the run's CreatedAt.
 	CreatedBefore *time.Time
+	// IncludeArchived lists archived runs too, which are left out by default.
+	IncludeArchived bool
 	// Cursor continues from a previous page's NextCursor.
 	Cursor string
 	// Limit is 1 to 100. Zero leaves the server's default of 20 in effect.
@@ -58,13 +61,15 @@ type CodeChangeTotals struct {
 // Experiment is one replay run as the server records it. Metadata is always
 // present and empty when the run set none.
 type Experiment struct {
-	ID                    string            `json:"id"`
-	Name                  *string           `json:"name"`
-	Notes                 *string           `json:"notes"`
-	Status                string            `json:"status"`
-	TraceFunctionKey      *string           `json:"traceFunctionKey"`
-	CreatedAt             string            `json:"createdAt"`
-	CompletedAt           *string           `json:"completedAt"`
+	ID               string  `json:"id"`
+	Name             *string `json:"name"`
+	Notes            *string `json:"notes"`
+	Status           string  `json:"status"`
+	TraceFunctionKey *string `json:"traceFunctionKey"`
+	CreatedAt        string  `json:"createdAt"`
+	CompletedAt      *string `json:"completedAt"`
+	// ArchivedAt is when the run was archived, or nil when it is not.
+	ArchivedAt            *string           `json:"archivedAt"`
 	CodeChangeType        *CodeChangeType   `json:"codeChangeType"`
 	CodeChangeDescription *string           `json:"codeChangeDescription"`
 	CodeChangeTotals      *CodeChangeTotals `json:"codeChangeTotals"`
@@ -216,6 +221,9 @@ func (e *ExperimentsClient) List(ctx context.Context, params ListExperimentsPara
 	if params.CreatedBefore != nil {
 		query.Set("createdBefore", params.CreatedBefore.Format(time.RFC3339Nano))
 	}
+	if params.IncludeArchived {
+		query.Set("includeArchived", "true")
+	}
 	if params.Limit != 0 {
 		query.Set("limit", strconv.Itoa(params.Limit))
 	}
@@ -236,6 +244,27 @@ func (e *ExperimentsClient) Get(ctx context.Context, id string) (*Experiment, er
 		Experiment Experiment `json:"experiment"`
 	}
 	if err := e.httpClient.get(ctx, experimentPath(id), &response); err != nil {
+		return nil, err
+	}
+	return &response.Experiment, nil
+}
+
+// UpdateExperimentParams is what Update changes on a run.
+type UpdateExperimentParams struct {
+	// Archived true archives the run and false unarchives it.
+	Archived bool
+}
+
+// Update archives or unarchives a run by id and returns it. An archived run
+// keeps its traces and results, is left out of List unless IncludeArchived is
+// set, and is never picked as a replay's default baseline. A run outside this
+// organization fails with a 404.
+func (e *ExperimentsClient) Update(ctx context.Context, id string, params UpdateExperimentParams) (*Experiment, error) {
+	var response struct {
+		Experiment Experiment `json:"experiment"`
+	}
+	payload := map[string]any{"archived": params.Archived}
+	if err := e.httpClient.requestMethodInto(ctx, http.MethodPatch, experimentPath(id), payload, &response); err != nil {
 		return nil, err
 	}
 	return &response.Experiment, nil

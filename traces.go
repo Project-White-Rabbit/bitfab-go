@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"time"
 )
 
 type TraceSearchParams struct {
@@ -11,10 +12,15 @@ type TraceSearchParams struct {
 	Name           string
 	NameContains   string
 	// ExperimentID limits results to the replay traces this experiment produced.
-	ExperimentID     string
+	ExperimentID string
+	// TraceFunctionKey alone lists that function's traces.
 	TraceFunctionKey string
-	Cursor           string
-	Limit            int
+	// CreatedAfter and CreatedBefore bound the trace's creation time, both
+	// inclusive, and cannot be the only filter.
+	CreatedAfter  *time.Time
+	CreatedBefore *time.Time
+	Cursor        string
+	Limit         int
 }
 
 type TraceSearchEntry struct {
@@ -61,6 +67,12 @@ func (t *TracesClient) Search(ctx context.Context, params TraceSearchParams) (*T
 	}
 	if params.TraceFunctionKey != "" {
 		payload["traceFunctionKey"] = params.TraceFunctionKey
+	}
+	if params.CreatedAfter != nil {
+		payload["createdAfter"] = params.CreatedAfter.Format(time.RFC3339Nano)
+	}
+	if params.CreatedBefore != nil {
+		payload["createdBefore"] = params.CreatedBefore.Format(time.RFC3339Nano)
 	}
 	if params.Cursor != "" {
 		payload["cursor"] = params.Cursor

@@ -659,6 +659,18 @@ func TestReplayRegistryCLIHelpDescribesCategoryIDs(t *testing.T) {
 	}
 }
 
+func TestReplayRegistryCLIHelpSaysHowToRunOnGitHubActions(t *testing.T) {
+	registry := NewReplayRegistry()
+	if err := registry.Register("pipeline", ReplayRegistration{Client: newTestClient("http://127.0.0.1:1"), TraceFunctionKey: "key", Function: func(string, int) {}}); err != nil {
+		t.Fatal(err)
+	}
+	var stderr bytes.Buffer
+	_, _ = RunReplayCLI(context.Background(), registry, []string{"pipeline", "--help"}, io.Discard, &stderr)
+	if !strings.Contains(stderr.String(), "Add --cloud to run the same replay on GitHub Actions") {
+		t.Fatalf("help lacks the cloud hint: %s", stderr.String())
+	}
+}
+
 func TestReplayRegistryCLISkipAssertionJudging(t *testing.T) {
 	for _, tc := range []struct {
 		name       string

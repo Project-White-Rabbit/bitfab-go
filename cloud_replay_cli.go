@@ -16,6 +16,8 @@ import (
 //go:embed cloudReplay.mjs
 var cloudReplayHelper []byte
 
+const cloudReplayHint = "Add --cloud to run the same replay on GitHub Actions; go run ./cmd/registry --cloud --help explains it."
+
 func isCloudReplayCommand(args []string) bool {
 	for _, arg := range args {
 		if arg == "--cloud" || strings.HasPrefix(arg, "--cloud-") {

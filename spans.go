@@ -42,7 +42,7 @@ type ListedSpan struct {
 	Content      any     `json:"content,omitempty"`
 	Errors       any     `json:"errors,omitempty"`
 	Contexts     any     `json:"contexts,omitempty"`
-	// Metadata is the span's metadata, keys and values lowercased. Empty when none was set.
+	// Metadata is the span's metadata, keys and values in the case they were sent (lowercased if recorded before 2026-12). Empty when none was set.
 	Metadata map[string]string `json:"metadata"`
 }
 

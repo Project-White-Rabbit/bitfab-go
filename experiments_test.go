@@ -231,3 +231,37 @@ func TestExperiments_NotFoundIsAStatusError(t *testing.T) {
 		}
 	}
 }
+
+func TestExperiments_UpdateArchivesARunByID(t *testing.T) {
+	archived := experimentJSON("experiment-1")
+	archived["archivedAt"] = "2026-09-21T00:00:00.000Z"
+	server := newDatasetsServer(t, func(datasetRequest) any {
+		return map[string]any{"experiment": archived}
+	})
+	client := NewClient("test-key", WithServiceURL(server.URL))
+	experiment, err := client.Experiments.Update(context.Background(), "experiment-1", UpdateExperimentParams{Archived: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	requests := server.recorded()
+	if len(requests) != 1 || requests[0].method != http.MethodPatch || requests[0].path != "/api/sdk/experiments/experiment-1" ||
+		requests[0].body["archived"] != true {
+		t.Fatalf("requests = %+v", requests)
+	}
+	if experiment.ArchivedAt == nil || *experiment.ArchivedAt != "2026-09-21T00:00:00.000Z" {
+		t.Fatalf("experiment = %+v", experiment)
+	}
+}
+
+func TestExperiments_ListAsksForArchivedRunsOnlyWhenTold(t *testing.T) {
+	server := newDatasetsServer(t, func(datasetRequest) any {
+		return map[string]any{"experiments": []any{}, "nextCursor": nil, "hasMore": false}
+	})
+	client := NewClient("test-key", WithServiceURL(server.URL))
+	if _, err := client.Experiments.List(context.Background(), ListExperimentsParams{IncludeArchived: true}); err != nil {
+		t.Fatal(err)
+	}
+	if requests := server.recorded(); len(requests) != 1 || requests[0].query != "includeArchived=true" {
+		t.Fatalf("requests = %+v", requests)
+	}
+}

@@ -3,6 +3,7 @@ package bitfab
 import (
 	"context"
 	"testing"
+	"time"
 )
 
 func TestTraces_ExposedOnClient(t *testing.T) {
@@ -109,5 +110,27 @@ func TestTraces_SearchPostsExperimentFilterAndDecodesDurationAndTokens(t *testin
 	if entry.Tokens == nil || entry.Tokens.Total == nil || *entry.Tokens.Total != 275 ||
 		entry.Tokens.Cached == nil || *entry.Tokens.Cached != 40 {
 		t.Errorf("tokens = %+v", entry.Tokens)
+	}
+}
+
+func TestTraces_SearchListsATraceFunctionInsideATimeWindow(t *testing.T) {
+	server := newDatasetsServer(t, func(request datasetRequest) any {
+		return map[string]any{"traces": []any{}, "nextCursor": nil, "hasMore": false}
+	})
+	client := NewClient("test-key", WithServiceURL(server.URL))
+	after := time.Date(2026, 9, 24, 10, 0, 0, 0, time.UTC)
+	before := time.Date(2026, 9, 24, 14, 0, 0, 0, time.FixedZone("CEST", 2*60*60))
+
+	if _, err := client.Traces.Search(context.Background(), TraceSearchParams{
+		TraceFunctionKey: "voice-call",
+		CreatedAfter:     &after,
+		CreatedBefore:    &before,
+	}); err != nil {
+		t.Fatalf("Search: %v", err)
+	}
+	req := server.recorded()[0]
+	if req.body["traceFunctionKey"] != "voice-call" || req.body["createdAfter"] != "2026-09-24T10:00:00Z" ||
+		req.body["createdBefore"] != "2026-09-24T14:00:00+02:00" {
+		t.Errorf("body = %+v", req.body)
 	}
 }
