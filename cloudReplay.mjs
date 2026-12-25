@@ -19806,7 +19806,7 @@ function setupWorkflow(root) {
   const name = findWorkflow(root);
   if (name === null) {
     throw new ValueError(
-      `No ${WORKFLOW_DIRECTORY}/${WORKFLOW} yet. Run bitfab-run-scenarios --cloud-init, or ask your coding agent for bitfab:setup cloud`
+      `No ${WORKFLOW_DIRECTORY}/${WORKFLOW} yet. Run bitfab-run-scenarios --cloud-init, as https://docs.bitfab.ai/cloud-replay describes`
     );
   }
   return name;
