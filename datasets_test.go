@@ -734,3 +734,55 @@ func TestDatasets_ListLaterPageFailure(t *testing.T) {
 		t.Fatalf("expected an error without partial results, got %v, %v", rows, err)
 	}
 }
+
+func TestDatasets_GetAssertionsFollowsEveryPage(t *testing.T) {
+	requests := 0
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		requests++
+		if r.URL.Path != "/api/sdk/datasets/"+testDatasetID+"/assertions" || r.URL.Query().Get("limit") != "100" {
+			t.Errorf("unexpected request %s", r.URL)
+		}
+		if requests == 1 {
+			_ = json.NewEncoder(w).Encode(map[string]any{
+				"datasetId": testDatasetID,
+				"traces": []any{map[string]any{
+					"traceId":       "a",
+					"assertions":    []any{map[string]any{"id": "x", "traceId": "a", "assertion": "Lands before 9am", "approvalState": "pending"}},
+					"inheritedFrom": nil,
+					"generation":    nil,
+				}},
+				"nextCursor": "a",
+				"hasMore":    true,
+			})
+			return
+		}
+		if r.URL.Query().Get("cursor") != "a" {
+			t.Errorf("unexpected cursor %s", r.URL)
+		}
+		_ = json.NewEncoder(w).Encode(map[string]any{
+			"datasetId": testDatasetID,
+			"traces": []any{map[string]any{
+				"traceId":       "b",
+				"assertions":    []any{},
+				"inheritedFrom": nil,
+				"generation":    nil,
+			}},
+			"nextCursor": nil,
+			"hasMore":    false,
+		})
+	}))
+	defer server.Close()
+	client := NewClient("test-key", WithServiceURL(server.URL))
+
+	traces, err := client.Datasets.GetAssertions(context.Background(), testDatasetID)
+
+	if err != nil || requests != 2 || len(traces) != 2 {
+		t.Fatalf("GetAssertions = %+v, %v after %d requests", traces, err, requests)
+	}
+	if traces[0].TraceID != "a" || len(traces[0].Assertions) != 1 || traces[0].Assertions[0].ID != "x" {
+		t.Errorf("first trace = %+v", traces[0])
+	}
+	if traces[1].TraceID != "b" || len(traces[1].Assertions) != 0 {
+		t.Errorf("second trace = %+v", traces[1])
+	}
+}

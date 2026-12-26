@@ -94,6 +94,13 @@ type DatasetTraceIDs struct {
 	TraceIDs  []string `json:"traceIds"`
 }
 
+// DatasetTraceAssertions is one dataset trace's assertions: what
+// Traces.GetAssertions returns for that trace, plus the TraceID they belong to.
+type DatasetTraceAssertions struct {
+	TraceID string `json:"traceId"`
+	TraceAssertionsResult
+}
+
 // AddDatasetTracesResult reports partial acceptance of an AddTraces call.
 type AddDatasetTracesResult struct {
 	Dataset                Dataset  `json:"dataset"`
@@ -358,6 +365,30 @@ func (d *DatasetsClient) ListTraces(ctx context.Context, datasetID string) (*Dat
 		result.TraceIDs = append(result.TraceIDs, page.TraceIDs...)
 		if page.NextCursor == nil {
 			return &result, nil
+		}
+		query.Set("cursor", *page.NextCursor)
+	}
+}
+
+// GetAssertions returns every assertion on the dataset's traces, with one
+// entry per trace in the order ListTraces returns them, including traces with
+// none. Each entry is what Traces.GetAssertions returns for that trace plus its
+// TraceID: draft, confirmed, and rejected assertions alike, with or without a
+// category. Reads 100 traces per request and fetches every page.
+func (d *DatasetsClient) GetAssertions(ctx context.Context, datasetID string) ([]DatasetTraceAssertions, error) {
+	traces := make([]DatasetTraceAssertions, 0)
+	query := url.Values{"limit": {"100"}}
+	for {
+		var page struct {
+			Traces     []DatasetTraceAssertions `json:"traces"`
+			NextCursor *string                  `json:"nextCursor"`
+		}
+		if err := d.httpClient.get(ctx, datasetPath(datasetID, "/assertions")+"?"+query.Encode(), &page); err != nil {
+			return nil, err
+		}
+		traces = append(traces, page.Traces...)
+		if page.NextCursor == nil {
+			return traces, nil
 		}
 		query.Set("cursor", *page.NextCursor)
 	}
