@@ -306,8 +306,10 @@ type Scenario struct {
 }
 
 type SaveScenarioParams struct {
-	TraceID     string           `json:"-"`
-	Name        *string          `json:"name,omitempty"`
+	TraceID string  `json:"-"`
+	Name    *string `json:"name,omitempty"`
+	// Description says only the situation the run starts in, never what the
+	// agent did or should do.
 	Description *string          `json:"description,omitempty"`
 	Trigger     *ScenarioTrigger `json:"trigger,omitempty"`
 	// Data replaces the scenario's data whole, apart from its records. Its
