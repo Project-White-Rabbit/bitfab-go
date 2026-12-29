@@ -132,9 +132,12 @@ type AssertionCode struct {
 // TraceAssertion describes what should happen when a trace is replayed.
 type TraceAssertion struct {
 	StatusFields
-	ID        string `json:"id"`
-	TraceID   string `json:"traceId"`
-	Assertion string `json:"assertion"`
+	ID      string `json:"id"`
+	TraceID string `json:"traceId"`
+	// ScenarioID is the scenario the assertion is saved on, or nil when the
+	// server reports none.
+	ScenarioID *string `json:"scenarioId"`
+	Assertion  string  `json:"assertion"`
 	// Deprecated: Write the assertion specific enough to need no criteria,
 	// and put where to look in CodeHints. Still returned, and the LLM judge
 	// still reads it on an assertion that has it.
@@ -494,6 +497,9 @@ func traceAssertionsPath(traceID, suffix string) string {
 }
 
 // GetAssertions reads the trace's assertions, inheriting from replay ancestors when needed.
+//
+// Deprecated: Use Client.Assertions.Get with the scenario's ID instead. A
+// trace ID keeps working for now.
 func (t *TracesClient) GetAssertions(ctx context.Context, traceID string) (*TraceAssertionsResult, error) {
 	var result TraceAssertionsResult
 	if err := t.httpClient.get(ctx, traceAssertionsPath(traceID, ""), &result); err != nil {
@@ -506,6 +512,11 @@ func (t *TracesClient) GetAssertions(ctx context.Context, traceID string) (*Trac
 // batch endpoint, as SaveAssertionsAll describes. Saving assertions yourself
 // will be deprecated soon: Bitfab will create them from your invariants and
 // scenarios.
+//
+// Deprecated: Use Client.Assertions.Save with the scenario's ID instead. A
+// trace ID keeps working for now and saves on the trace's scenario.
+// Organizations that require a scenario refuse a new assertion sent with a
+// trace ID.
 func (t *TracesClient) SaveAssertions(ctx context.Context, params SaveAssertionsParams) ([]TraceAssertion, error) {
 	return t.SaveAssertionsAll(ctx, SaveAssertionsAllParams{
 		Updates:           []TraceAssertionsUpdate{{TraceID: params.TraceID, Assertions: params.Assertions}},
@@ -529,31 +540,47 @@ func (t *TracesClient) SaveAssertions(ctx context.Context, params SaveAssertions
 // Pass the InvariantID each new assertion checks. Saving assertions
 // yourself will be deprecated soon: Bitfab will create them from your
 // invariants and scenarios.
+//
+// Deprecated: Use Client.Assertions.SaveAll with the scenario's ID instead. A
+// trace ID keeps working for now and saves on the trace's scenario.
+// Organizations that require a scenario refuse a new assertion sent with a
+// trace ID.
 func (t *TracesClient) SaveAssertionsAll(ctx context.Context, params SaveAssertionsAllParams) ([]TraceAssertion, error) {
 	if len(params.Updates) == 0 {
 		return []TraceAssertion{}, nil
 	}
 	updates := make([]map[string]any, 0, len(params.Updates))
 	for _, update := range params.Updates {
-		assertions := make([]map[string]any, 0, len(update.Assertions))
-		for _, assertion := range update.Assertions {
-			payload, err := assertion.payload()
-			if err != nil {
-				return nil, err
-			}
-			assertions = append(assertions, payload)
+		assertions, err := assertionPayloads(update.Assertions)
+		if err != nil {
+			return nil, err
 		}
 		updates = append(updates, map[string]any{"traceId": update.TraceID, "assertions": assertions})
 	}
-	source := params.Source
+	return postAssertionUpdates(ctx, t.httpClient, "/api/sdk/traces/assertions", updates, params.Source, params.SkipGuidedRewrite)
+}
+
+func assertionPayloads(entries []SaveAssertion) ([]map[string]any, error) {
+	payloads := make([]map[string]any, 0, len(entries))
+	for _, entry := range entries {
+		payload, err := entry.payload()
+		if err != nil {
+			return nil, err
+		}
+		payloads = append(payloads, payload)
+	}
+	return payloads, nil
+}
+
+func postAssertionUpdates(ctx context.Context, client *httpClient, path string, updates []map[string]any, source TraceAssertionSource, skipGuidedRewrite bool) ([]TraceAssertion, error) {
 	if source == "" {
 		source = TraceAssertionAgent
 	}
 	var response struct {
 		Assertions []TraceAssertion `json:"assertions"`
 	}
-	if err := t.httpClient.requestInto(ctx, "/api/sdk/traces/assertions", map[string]any{
-		"updates": updates, "source": source, "guidedRewrite": !params.SkipGuidedRewrite,
+	if err := client.requestInto(ctx, path, map[string]any{
+		"updates": updates, "source": source, "guidedRewrite": !skipGuidedRewrite,
 	}, &response); err != nil {
 		return nil, err
 	}
@@ -561,15 +588,21 @@ func (t *TracesClient) SaveAssertionsAll(ctx context.Context, params SaveAsserti
 }
 
 // ArchiveAssertions hides the specified assertions from subsequent reads.
+//
+// Deprecated: Use Client.Assertions.Archive with the scenario's ID instead. A
+// trace ID keeps working for now.
 func (t *TracesClient) ArchiveAssertions(ctx context.Context, params ArchiveAssertionsParams) ([]string, error) {
+	return postAssertionArchive(ctx, t.httpClient, traceAssertionsPath(params.TraceID, "/archive"), params.AssertionIDs)
+}
+
+func postAssertionArchive(ctx context.Context, client *httpClient, path string, ids []string) ([]string, error) {
 	var response struct {
 		Archived []string `json:"archived"`
 	}
-	ids := params.AssertionIDs
 	if ids == nil {
 		ids = []string{}
 	}
-	if err := t.httpClient.requestInto(ctx, traceAssertionsPath(params.TraceID, "/archive"),
+	if err := client.requestInto(ctx, path,
 		map[string]any{"assertionIds": ids}, &response); err != nil {
 		return nil, err
 	}

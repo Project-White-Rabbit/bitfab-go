@@ -158,6 +158,8 @@ type Client struct {
 	// Traces searches traces and reads or writes their assertions.
 	Traces *TracesClient
 	Spans  *SpansClient
+	// Assertions reads, saves, and archives the assertions on scenarios.
+	Assertions *AssertionsClient
 	// Verdicts reads and writes trace and assertion verdicts.
 	Verdicts *VerdictsClient
 	// Labels is the same client as Verdicts.
@@ -306,6 +308,7 @@ func NewClient(apiKey string, opts ...Option) *Client {
 	c.OrganizationMembers = &OrganizationMembersClient{httpClient: c.httpClient}
 	c.Traces = &TracesClient{httpClient: c.httpClient}
 	c.Spans = &SpansClient{httpClient: c.httpClient}
+	c.Assertions = &AssertionsClient{httpClient: c.httpClient}
 	c.Verdicts = &VerdictsClient{httpClient: c.httpClient}
 	c.Labels = c.Verdicts
 	c.Graders = &GradersClient{httpClient: c.httpClient}
