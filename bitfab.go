@@ -148,6 +148,8 @@ type Client struct {
 	Datasets *DatasetsClient
 	// Categories manages organization-scoped groupings for assertions and scenarios.
 	Categories *CategoriesClient
+	// Invariants lists and saves the expected behaviors of a trace function.
+	Invariants *InvariantsClient
 	// Properties defines the metric and classification properties a trace
 	// function's traces can hold. Values are saved on Traces.
 	Properties *PropertiesClient
@@ -299,6 +301,7 @@ func NewClient(apiKey string, opts ...Option) *Client {
 	}
 	c.Datasets = &DatasetsClient{httpClient: c.httpClient}
 	c.Categories = &CategoriesClient{httpClient: c.httpClient}
+	c.Invariants = &InvariantsClient{httpClient: c.httpClient}
 	c.Properties = &PropertiesClient{httpClient: c.httpClient}
 	c.OrganizationMembers = &OrganizationMembersClient{httpClient: c.httpClient}
 	c.Traces = &TracesClient{httpClient: c.httpClient}
