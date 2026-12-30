@@ -450,7 +450,7 @@ func WithForce() GenerateScenarioOption {
 // once, without waiting for it. Poll GetScenario until its CreationStatus is
 // ScenarioCreationCreated or ScenarioCreationError. A trace that already has a
 // scenario is left as it is, unless building it failed, which starts it again,
-// or WithRegenerate is passed. A replay, a trace outside the
+// or WithRegenerate is passed. A trace a scenario run produced, a trace outside the
 // organization, or a trace Bitfab cannot build a scenario for (not
 // noah-agent-turn and no scenario callback) returns an error. Adding a trace
 // to a dataset starts the same build only when the organization has a

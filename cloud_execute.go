@@ -69,12 +69,12 @@ const (
 	cloudCommandTimeout         = 60 * time.Second
 	cloudDetached               = "Detached. A GitHub run that already started continues; follow it with --cloud-watch and the printed execution UUID, or stop it with --cloud-cancel and remove its snapshot branch with --cloud-cleanup once it completes"
 	cloudProgressPrefix         = "@@bitfab:progress "
-	cloudSecretAdvice           = "Map it in the workflow's replay step env from a GitHub secret instead, then set it with bitfab-run-scenarios --cloud-secrets"
+	cloudSecretAdvice           = "Map it from a GitHub secret in the env of the workflow step that runs --cloud-execute instead, then set it with bitfab-run-scenarios --cloud-secrets"
 )
 
 var (
 	cloudWorkflowNames      = []string{cloudWorkflowFile, "bitfab-replay.yaml"}
-	cloudItemErrorFields    = []string{"error", "traceError", "trace_error", "replayError", "replay_error"}
+	cloudItemErrorFields    = []string{"error", "traceError", "trace_error", "runnerError", "runner_error", "replayError", "replay_error"}
 	cloudItemIDFields       = []string{"originalTraceId", "original_trace_id", "traceId", "trace_id"}
 	cloudExperimentFields   = [][]string{{"experimentId", "experimentId", "experiment_id"}, {"experimentUrl", "experimentUrl", "experiment_url"}, {"testRunId", "testRunId", "test_run_id"}, {"testRunUrl", "testRunUrl", "test_run_url"}, {"attempts", "attempts"}}
 	cloudProgressFields     = []string{"input", "result", "originalOutput", "original_output", "selectiveReplay", "selective_replay"}
@@ -102,7 +102,7 @@ type cloudReplayExitError struct {
 }
 
 func (failure *cloudReplayExitError) Error() string {
-	return fmt.Sprintf("bitfab: cloud replay exited %d", failure.code)
+	return fmt.Sprintf("bitfab: cloud scenario run exited %d", failure.code)
 }
 
 func (failure *cloudReplayExitError) ExitCode() int {
@@ -193,7 +193,7 @@ func runCloudExecute(ctx context.Context, stdout, stderr io.Writer) int {
 		return 130
 	}
 	if err != nil {
-		runner.writeError("Cloud replay: " + err.Error())
+		runner.writeError("Cloud scenario run: " + err.Error())
 		return 1
 	}
 	runner.annotate(result)
@@ -225,7 +225,7 @@ func (runner *cloudRunner) writeError(message string) {
 }
 
 func (runner *cloudRunner) warn(message string) {
-	runner.say("::warning title=Bitfab replay::" + message)
+	runner.say("::warning title=Bitfab scenario run::" + message)
 }
 
 func (runner *cloudRunner) getenv(name string) string {
@@ -359,7 +359,7 @@ func (runner *cloudRunner) replayCommand() ([]string, error) {
 		}
 		return []string{executable}, nil
 	}
-	refused := fmt.Errorf("%s must be a JSON list of the command that starts the replay", cloudReplayCommandEnv)
+	refused := fmt.Errorf("%s must be a JSON list of the command that starts the scenario runner", cloudReplayCommandEnv)
 	parsed, err := parseCloudJSON(configured)
 	items, ok := parsed.([]any)
 	if err != nil || !ok || len(items) == 0 {
@@ -400,28 +400,28 @@ func cloudContains(values []string, value string) bool {
 func validateCloudArguments(value any) ([]string, error) {
 	items, ok := value.([]any)
 	if !ok {
-		return nil, errors.New("Replay arguments must be a list of strings")
+		return nil, errors.New("Scenario runner arguments must be a list of strings")
 	}
 	args := make([]string, 0, len(items))
 	for _, item := range items {
 		text, ok := item.(string)
 		if !ok {
-			return nil, errors.New("Replay arguments must be a list of strings")
+			return nil, errors.New("Scenario runner arguments must be a list of strings")
 		}
 		args = append(args, text)
 	}
 	total := 0
 	for _, arg := range args {
 		if strings.ContainsAny(arg, "\x00\n") {
-			return nil, errors.New("Replay options must be single-line values")
+			return nil, errors.New("Scenario runner options must be single-line values")
 		}
 		if strings.HasPrefix(arg, "--cloud") {
-			return nil, errors.New("The runner replays locally and never dispatches again")
+			return nil, errors.New("The cloud runner runs scenarios locally and never dispatches again")
 		}
 		total += cloudUTF16Length(arg)
 	}
 	if total > 16000 {
-		return nil, errors.New("Replay options exceed 16000 characters")
+		return nil, errors.New("Scenario runner options exceed 16000 characters")
 	}
 	return args, nil
 }
@@ -429,11 +429,11 @@ func validateCloudArguments(value any) ([]string, error) {
 func validateCloudEnvironment(value any) (*cloudObject, error) {
 	object, ok := value.(*cloudObject)
 	if !ok {
-		return nil, errors.New("Replay environment must map names to string values")
+		return nil, errors.New("The run's environment must map names to string values")
 	}
 	for _, name := range object.keys {
 		if _, ok := object.values[name].(string); !ok {
-			return nil, errors.New("Replay environment must map names to string values")
+			return nil, errors.New("The run's environment must map names to string values")
 		}
 	}
 	total := 0
@@ -448,7 +448,7 @@ func validateCloudEnvironment(value any) (*cloudObject, error) {
 			reserved = reserved || strings.HasPrefix(upper, prefix)
 		}
 		if reserved {
-			return nil, fmt.Errorf("%s belongs to GitHub Actions or the cloud runner and cannot be set per replay", name)
+			return nil, fmt.Errorf("%s belongs to GitHub Actions or the cloud runner and cannot be set per run", name)
 		}
 		if cloudSecretEnvName.MatchString(name) {
 			return nil, fmt.Errorf("%s looks like a secret, and %s values are stored in the snapshot commit on GitHub. %s", name, cloudEnvFlag, cloudSecretAdvice)
@@ -462,7 +462,7 @@ func validateCloudEnvironment(value any) (*cloudObject, error) {
 		total += cloudUTF16Length(name) + cloudUTF16Length(text)
 	}
 	if total > 16000 {
-		return nil, errors.New("Replay environment exceeds 16000 characters")
+		return nil, errors.New("The run's environment exceeds 16000 characters")
 	}
 	return object, nil
 }
@@ -537,7 +537,7 @@ func (runner *cloudRunner) workflowEnvironmentConflicts(root string, values *clo
 	}
 	sort.Strings(conflicts)
 	if len(conflicts) > 0 {
-		return fmt.Errorf("The workflow already reads %s from a GitHub secret, so a replay cannot set it; update the secret with bitfab-run-scenarios --cloud-secrets", strings.Join(conflicts, ", "))
+		return fmt.Errorf("The workflow already reads %s from a GitHub secret, so a run cannot set it; update the secret with bitfab-run-scenarios --cloud-secrets", strings.Join(conflicts, ", "))
 	}
 	return nil
 }
@@ -565,7 +565,7 @@ func (runner *cloudRunner) checkSecrets(root string) error {
 		}
 	}
 	if len(empty) > 0 {
-		return fmt.Errorf("These replay environment variables are empty on the runner: %s. GitHub passes a secret that does not exist as an empty string. Create each one under Settings, Secrets and variables, Actions, in the repository or in the job's Environment", strings.Join(empty, ", "))
+		return fmt.Errorf("These environment variables for the run are empty on the runner: %s. GitHub passes a secret that does not exist as an empty string. Create each one under Settings, Secrets and variables, Actions, in the repository or in the job's Environment", strings.Join(empty, ", "))
 	}
 	for _, name := range targets.keys {
 		lines := splitCloudLines(runner.env[name])
@@ -606,14 +606,14 @@ func (runner *cloudRunner) snapshotRequest(root, commit string) (*cloudObject, e
 				newer = "newer"
 			}
 		}
-		return nil, fmt.Errorf("This replay was submitted by a %s SDK than the one the snapshot installs; match the SDK you run locally to the one in the lockfile", newer)
+		return nil, fmt.Errorf("This run was submitted by a %s SDK than the one the snapshot installs; match the SDK you run locally to the one in the lockfile", newer)
 	}
 	snapshotID := "None"
 	if id := request.get("id"); id != nil {
 		snapshotID = cloudJSString(id)
 	}
 	if runner.getenv("GITHUB_REF_NAME") != cloudSnapshotPrefix+snapshotID {
-		return nil, errors.New("The runner replays only the snapshot branch its request names; start replays with bitfab-run-scenarios --cloud")
+		return nil, errors.New("The cloud runner runs only the snapshot branch its request names; start scenario runs with bitfab-run-scenarios --cloud")
 	}
 	args, err := validateCloudArguments(request.get("args"))
 	if err != nil {
@@ -702,7 +702,7 @@ func (runner *cloudRunner) dispatchedRequest() (*cloudObject, error) {
 		text = strings.TrimFunc(cloudJSString(raw), cloudJSWhitespace)
 	}
 	if text == "" || text == "-" {
-		return nil, fmt.Errorf("A replay of %s takes its request from the workflow_dispatch request input, and this run has none; start replays with bitfab-run-scenarios --cloud, or --cloud --cloud-ref %s to replay the branch as it is", branch, branch)
+		return nil, fmt.Errorf("A scenario run of %s takes its request from the workflow_dispatch request input, and this workflow run has none; start scenario runs with bitfab-run-scenarios --cloud, or --cloud --cloud-ref %s to run the branch as it is", branch, branch)
 	}
 	decoded, err := decodeCloudRequest(text)
 	if err != nil {
@@ -722,7 +722,7 @@ func (runner *cloudRunner) dispatchedRequest() (*cloudObject, error) {
 		version = number
 	}
 	if version > cloudRequestVersion {
-		return nil, fmt.Errorf("This replay was submitted by a newer SDK than the one %s installs; the request is version %s and this SDK reads up to %d", branch, cloudJSNumber(version), cloudRequestVersion)
+		return nil, fmt.Errorf("This run was submitted by a newer SDK than the one %s installs; the request is version %s and this SDK reads up to %d", branch, cloudJSNumber(version), cloudRequestVersion)
 	}
 	executionID := request.get("id")
 	if !cloudTruthy(executionID) {
@@ -742,7 +742,7 @@ func (runner *cloudRunner) dispatchedRequest() (*cloudObject, error) {
 	if err != nil {
 		return nil, err
 	}
-	if err := refuseCloudGitCodeChange(args, "A dispatched replay runs "+branch); err != nil {
+	if err := refuseCloudGitCodeChange(args, "A dispatched run uses "+branch); err != nil {
 		return nil, err
 	}
 	if request.get("check") == true && !cloudContains(args, "--dry-run") {
@@ -1043,7 +1043,7 @@ func (runner *cloudRunner) warnIfWorkflowOutdated() {
 		problems = append(problems, "still sets "+cloudAPIKeyEnv+" from a secret named by the run's inputs, which makes GitHub give this run every secret in the repository")
 	}
 	if runner.getenv("ACTIONS_ID_TOKEN_REQUEST_URL") == "" {
-		problems = append(problems, "does not grant id-token: write, so replays use the workflow's BITFAB_API_KEY secret instead of running as the person who started them")
+		problems = append(problems, "does not grant id-token: write, so scenario runs use the workflow's BITFAB_API_KEY secret instead of running as the person who started them")
 	}
 	if len(problems) > 0 {
 		runner.warn("This workflow " + strings.Join(problems, " and ") + ". Run bitfab-run-scenarios --cloud-update and commit the workflow it updates")
@@ -1185,7 +1185,7 @@ func (runner *cloudRunner) githubRunIdentity() (string, error) {
 func (runner *cloudRunner) starterKey(directory string, request *cloudObject, args []string) (*cloudClient, error) {
 	runner.warnIfWorkflowOutdated()
 	if strings.TrimSpace(runner.getenv(cloudAPIKeyEnv)) != "" {
-		runner.say("Replaying with the Bitfab API key of the person who started this run")
+		runner.say("Running scenarios with the Bitfab API key of the person who started this run")
 		return nil, nil
 	}
 	inputs, err := runner.dispatchedInputs()
@@ -1202,7 +1202,7 @@ func (runner *cloudRunner) starterKey(directory string, request *cloudObject, ar
 	shared := "so this run uses the workflow's BITFAB_API_KEY secret"
 	local := runner.localClient(directory, args)
 	if local == nil {
-		runner.warn("The replay's Bitfab client resolved no API key on the runner, " + shared)
+		runner.warn("The scenario runner's Bitfab client resolved no API key on the runner, " + shared)
 		return nil, nil
 	}
 	identity, err := runner.githubRunIdentity()
@@ -1226,12 +1226,12 @@ func (runner *cloudRunner) starterKey(directory string, request *cloudObject, ar
 		key, _ = object.get("apiKey").(string)
 	}
 	if strings.TrimSpace(key) == "" {
-		runner.warn("Bitfab returned no key for the replay token, " + shared)
+		runner.warn("Bitfab returned no key for the run's token, " + shared)
 		return nil, nil
 	}
 	runner.say("::add-mask::" + key)
 	runner.env[cloudAPIKeyEnv] = key
-	runner.say("Replaying as the person who started this run, with a key that is turned off when the replay ends")
+	runner.say("Running scenarios as the person who started this run, with a key that is turned off when the run ends")
 	return &cloudClient{apiKey: key, serviceURL: local.serviceURL}, nil
 }
 
@@ -1240,7 +1240,7 @@ func (runner *cloudRunner) revokeStarterKey(starter *cloudClient) {
 		return
 	}
 	if _, err := runner.bitfabAPI(*starter, "replay/cloudKey", http.MethodDelete, nil); err != nil {
-		runner.warn("Could not turn off this replay's key (" + err.Error() + "); it expires on its own 30 minutes after the replay's timeout")
+		runner.warn("Could not turn off this run's key (" + err.Error() + "); it expires on its own 30 minutes after the run's timeout")
 	}
 }
 
@@ -1554,9 +1554,9 @@ func cloudSummaryMarkdown(result cloudResult) string {
 	if result.stopped != "" {
 		lines = append(lines, "Stopped early: "+result.stopped)
 	} else if cloudTruthy(cloudField(counts, "replayed")) || cloudTruthy(cloudField(counts, "carriedOver")) {
-		lines = append(lines, fmt.Sprintf("Replayed: %s, same: %s, changed: %s, errored: %s", cloudJSString(cloudField(counts, "replayed")), cloudJSString(cloudField(counts, "same")), cloudJSString(cloudField(counts, "changed")), cloudJSString(cloudField(counts, "errored"))))
+		lines = append(lines, fmt.Sprintf("Ran: %s, same: %s, changed: %s, errored: %s", cloudJSString(cloudField(counts, "replayed")), cloudJSString(cloudField(counts, "same")), cloudJSString(cloudField(counts, "changed")), cloudJSString(cloudField(counts, "errored"))))
 	}
-	text := "### Bitfab replay\n\n" + strings.Join(lines, "\n\n") + "\n"
+	text := "### Bitfab scenario run\n\n" + strings.Join(lines, "\n\n") + "\n"
 	errored, _ := summary.get("erroredItems").([]any)
 	if len(errored) == 0 {
 		return text
@@ -1626,9 +1626,9 @@ func (runner *cloudRunner) writeResult(result cloudResult) error {
 func (runner *cloudRunner) annotate(result cloudResult) {
 	switch {
 	case result.stopped != "":
-		runner.warn("Replay stopped early: " + result.stopped)
+		runner.warn("Scenario run stopped early: " + result.stopped)
 	case result.exitCode != 0:
-		runner.warn(fmt.Sprintf("Replay exited %d, so this job exits with it too", result.exitCode))
+		runner.warn(fmt.Sprintf("Scenario runner exited %d, so this job exits with it too", result.exitCode))
 	}
 }
 
@@ -1764,7 +1764,7 @@ watch:
 			break watch
 		case <-ticker.C:
 			if info, err := output.Stat(); err == nil && info.Size() > cloudDiskLimit {
-				failure = errors.New("Replay printed more than 1 GiB to stdout")
+				failure = errors.New("The scenario runner printed more than 1 GiB to stdout")
 				stopCloudReplayChild(child, exited)
 				break watch
 			}
@@ -1816,7 +1816,7 @@ func cloudRequestTimeout(value any) *cloudTimeout {
 
 func (runner *cloudRunner) execute() (cloudResult, error) {
 	if runner.getenv("GITHUB_RUN_ATTEMPT") != "1" {
-		return cloudResult{}, errors.New("Submit a new replay instead of rerunning an Actions job")
+		return cloudResult{}, errors.New("Submit a new scenario run instead of rerunning an Actions job")
 	}
 	gitToken := runner.env[cloudGitTokenEnv]
 	delete(runner.env, cloudGitTokenEnv)

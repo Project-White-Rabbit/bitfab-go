@@ -16,7 +16,7 @@ type DatasetGraderRef struct {
 }
 
 // Dataset is a named bucket of traces scoped to one trace function.
-// Experiments replay against it and its graders score its members.
+// Experiments run against it and its graders score its members.
 type Dataset struct {
 	ID               string             `json:"id"`
 	TraceFunctionKey string             `json:"traceFunctionKey"`
@@ -349,7 +349,7 @@ func (d *DatasetsClient) Update(ctx context.Context, datasetID string, params Up
 }
 
 // ListTraces returns the ids of every trace in the dataset, the same
-// membership a replay with DatasetID selects. Fetches all pages automatically.
+// membership a run with DatasetID selects. Fetches all pages automatically.
 func (d *DatasetsClient) ListTraces(ctx context.Context, datasetID string) (*DatasetTraceIDs, error) {
 	result := DatasetTraceIDs{TraceIDs: make([]string, 0)}
 	query := url.Values{"limit": {"100"}}

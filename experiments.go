@@ -20,7 +20,7 @@ type ListExperimentsParams struct {
 	// DatasetID keeps runs launched against this dataset.
 	DatasetID        string
 	TraceFunctionKey string
-	// GitBranch is an exact match on the branch recorded at replay start.
+	// GitBranch is an exact match on the branch recorded when the run started.
 	GitBranch         string
 	ExperimentGroupID string
 	// AgentSessionID is an exact match on the coding agent session id
@@ -58,7 +58,7 @@ type CodeChangeTotals struct {
 	Removed int `json:"removed"`
 }
 
-// Experiment is one replay run as the server records it. Metadata is always
+// Experiment is one run as the server records it. Metadata is always
 // present and empty when the run set none.
 type Experiment struct {
 	ID               string  `json:"id"`
@@ -108,9 +108,9 @@ type ExperimentPage struct {
 	HasMore     bool         `json:"hasMore"`
 }
 
-// ExperimentTotals counts the replays a run produced by status. Total counts
-// one replay per trace per attempt, Traces counts distinct traces, and Judging
-// counts traces, replays or originals, with an assertion verdict still being judged.
+// ExperimentTotals counts the traces a run produced by status. Total counts
+// one per original trace per attempt, Traces counts distinct original traces, and Judging
+// counts traces, from the run or the originals, with an assertion verdict still being judged.
 type ExperimentTotals struct {
 	Total            int `json:"total"`
 	Traces           int `json:"traces"`
@@ -161,7 +161,7 @@ type ExperimentJitter struct {
 	Traces      int `json:"traces"`
 }
 
-// ExperimentRollup breaks a run down: Traces tallies replayed traces, Verdicts
+// ExperimentRollup breaks a run down: Traces tallies the traces the run produced, Verdicts
 // tallies scored assertions and graders, Checks tallies raw checks before the
 // pass threshold, and Categories tallies the assertions in each category.
 type ExperimentRollup struct {
@@ -182,7 +182,7 @@ type ExperimentRollupResult struct {
 	Rollup       ExperimentRollup `json:"rollup"`
 }
 
-// ExperimentsClient lists and reads replay runs. Reach it through
+// ExperimentsClient lists and reads experiments. Reach it through
 // Client.Experiments.
 type ExperimentsClient struct {
 	httpClient *httpClient
@@ -257,7 +257,7 @@ type UpdateExperimentParams struct {
 
 // Update archives or unarchives a run by id and returns it. An archived run
 // keeps its traces and results, is left out of List unless IncludeArchived is
-// set, and is never picked as a replay's default baseline. A run outside this
+// set, and is never picked as a run's default baseline. A run outside this
 // organization fails with a 404.
 func (e *ExperimentsClient) Update(ctx context.Context, id string, params UpdateExperimentParams) (*Experiment, error) {
 	var response struct {

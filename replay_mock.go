@@ -8,7 +8,7 @@ import (
 	"strings"
 )
 
-// MockStrategy controls which recorded child span outputs replay substitutes.
+// MockStrategy controls which recorded child span outputs a scenario run substitutes.
 type MockStrategy string
 
 const (
@@ -105,7 +105,7 @@ func normalizeMockStrategy(strategy MockStrategy) (MockStrategy, error) {
 	case MockNone, MockAll, MockMarked:
 		return strategy, nil
 	default:
-		return "", fmt.Errorf("bitfab: replay mock strategy must be %q, %q, or %q", MockNone, MockAll, MockMarked)
+		return "", fmt.Errorf("bitfab: mock strategy must be %q, %q, or %q", MockNone, MockAll, MockMarked)
 	}
 }
 
@@ -131,13 +131,13 @@ func (c *Client) prepareReplayMockTree(
 		if strategy == MockMarked && len(overrides) == 0 {
 			return &mockTree{spans: map[string]mockSpan{}}, nil
 		}
-		return nil, fmt.Errorf("bitfab: fetch replay span tree: %w", err)
+		return nil, fmt.Errorf("bitfab: fetch recorded span tree: %w", err)
 	}
 	if response.Root == nil {
 		if strategy == MockMarked && len(overrides) == 0 {
 			return &mockTree{spans: map[string]mockSpan{}}, nil
 		}
-		return nil, fmt.Errorf("bitfab: replay mock strategy %q requires a span tree root for original span %s", strategy, originalSpanID)
+		return nil, fmt.Errorf("bitfab: mock strategy %q requires a span tree root for original span %s", strategy, originalSpanID)
 	}
 	return buildReplayMockTree(*response.Root)
 }
@@ -240,7 +240,7 @@ func (c *Client) resolveReplayMock(
 	}
 	if !recorded {
 		return nil, true, MockSourceRecorded, fmt.Errorf(
-			"bitfab: replay selected span %q for mocking, but recorded occurrence %d is unavailable; the real span was not executed",
+			"bitfab: the mock strategy selected span %q for mocking, but recorded occurrence %d is unavailable; the real span was not executed",
 			counterKey,
 			callIndex+1,
 		)
@@ -282,7 +282,7 @@ func callNodeMatcher(matcher NodeMatcher, node SpanNodeMeta) (matched bool, err 
 	}
 	defer func() {
 		if recovered := recover(); recovered != nil {
-			err = fmt.Errorf("bitfab: replay mock matcher panicked: %v", recovered)
+			err = fmt.Errorf("bitfab: mock matcher panicked: %v", recovered)
 		}
 	}()
 	return matcher(node), nil
@@ -302,7 +302,7 @@ func (c *Client) resolveMockOverrideValue(
 	}
 	defer func() {
 		if recovered := recover(); recovered != nil {
-			err = fmt.Errorf("bitfab: replay mock value panicked: %v", recovered)
+			err = fmt.Errorf("bitfab: mock value panicked: %v", recovered)
 		}
 	}()
 	return override.Resolve(MockOverrideContext{

@@ -218,6 +218,10 @@ func TestReplayDBBranchResolutionFailureFailsItemClosed(t *testing.T) {
 	if !errors.As(item.ReplayError, &branchErr) {
 		t.Fatalf("replay error = %T %v", item.ReplayError, item.ReplayError)
 	}
+	var runnerErr *DBBranchRunnerError
+	if !errors.As(item.RunnerError, &runnerErr) || runnerErr != branchErr {
+		t.Fatalf("runner error = %T %v, replay error = %v", item.RunnerError, item.RunnerError, branchErr)
+	}
 	if branchErr == nil || branchErr.Code != "branch_create_failed" || item.Error == nil || !strings.Contains(*item.Error, "live database") {
 		t.Fatalf("item = %#v", item)
 	}

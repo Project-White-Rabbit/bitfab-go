@@ -11,7 +11,7 @@ type TraceSearchParams struct {
 	CallerMetadata map[string]string
 	Name           string
 	NameContains   string
-	// ExperimentID limits results to the replay traces this experiment produced.
+	// ExperimentID limits results to the traces this experiment produced.
 	ExperimentID string
 	// TraceFunctionKey alone lists that function's traces.
 	TraceFunctionKey string

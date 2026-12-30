@@ -54,7 +54,7 @@ func recordedPlaceholderMessage(index int, target reflect.Type, recorded any) (s
 		location += " " + placeholderKeyLabel(target, key)
 	}
 	return fmt.Sprintf(
-		"Bitfab: %s was recorded as %q, the text the SDK stores for a value it cannot record, such as a func. Replay cannot pass that back in. Set it in this registry entry's input adapter (ReplayOptions.AdaptInputs).",
+		"Bitfab: %s was recorded as %q, the text the SDK stores for a value it cannot record, such as a func. A scenario run cannot pass that back in. Set it in this registry entry's input adapter (ReplayOptions.AdaptInputs).",
 		location,
 		text,
 	), true

@@ -16,7 +16,7 @@ import (
 //go:embed cloudReplay.mjs
 var cloudReplayHelper []byte
 
-const cloudReplayHint = "Add --cloud to run the same replay on GitHub Actions; go run ./cmd/registry --cloud --help explains it."
+const cloudReplayHint = "Add --cloud to run the same scenarios on GitHub Actions; go run ./cmd/registry --cloud --help explains it."
 
 func isCloudReplayCommand(args []string) bool {
 	for _, arg := range args {
@@ -40,7 +40,7 @@ func runNativeCloudExecute(ctx context.Context, stdout, stderr io.Writer) error 
 
 func RunCloudReplayCLI(ctx context.Context, args []string, stdout, stderr io.Writer) error {
 	if len(args) > 0 && args[0] == checkArgumentsFlag {
-		return errors.New("bitfab: cloud replay checks replay options with RunReplayCLI and your registry; route arguments without --cloud to RunReplayCLI, and only --cloud commands to RunCloudReplayCLI")
+		return errors.New("bitfab: cloud scenario runs check their options with RunScenariosCLI and your registry; route arguments without --cloud to RunScenariosCLI, and only --cloud commands to RunCloudReplayCLI")
 	}
 	if isCloudExecuteCommand(args) {
 		return runNativeCloudExecute(ctx, stdout, stderr)
@@ -100,10 +100,10 @@ func runCloudReplayHelper(ctx context.Context, script []byte, args []string, std
 	err = command.Run()
 	var exit *exec.ExitError
 	if errors.As(err, &exit) {
-		return fmt.Errorf("bitfab: cloud replay exited %d: %w", exit.ExitCode(), err)
+		return fmt.Errorf("bitfab: cloud scenario run exited %d: %w", exit.ExitCode(), err)
 	}
 	if errors.Is(err, exec.ErrNotFound) {
-		return fmt.Errorf("bitfab: cloud replay needs Node.js 18+ on PATH as node: %w", err)
+		return fmt.Errorf("bitfab: running scenarios on GitHub Actions needs Node.js 18+ on PATH as node: %w", err)
 	}
 	return err
 }

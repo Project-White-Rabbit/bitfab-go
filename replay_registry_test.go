@@ -430,7 +430,7 @@ func TestReplayRegistryCLIForwardsOnlyDraftsWithADatasetSelection(t *testing.T) 
 	}
 	var help bytes.Buffer
 	_, _ = RunReplayCLI(context.Background(), registry, []string{"pipeline", "--code-change", "skip", "--help"}, io.Discard, &help)
-	for _, want := range []string{"-only-drafts", "replay only traces carrying a draft assertion, one nobody has confirmed or rejected yet; with --dataset-ids the run is recorded as a subset of the dataset"} {
+	for _, want := range []string{"-only-drafts", "run only traces carrying a draft assertion, one nobody has confirmed or rejected yet; with --dataset-ids the run is recorded as a subset of the dataset"} {
 		if !strings.Contains(help.String(), want) {
 			t.Fatalf("help lacks %q: %s", want, help.String())
 		}
@@ -506,7 +506,7 @@ func TestReplayRegistryCLISpendsADatasetBoundOnlyOnTracesWaitingForReview(t *tes
 	_, err := RunReplayCLI(context.Background(), registry,
 		[]string{"pipeline", "--code-change", "skip", "--trace-ids", "reviewed,draft", "--limit", "1", "--dry-run", "--only-drafts", "--only-with-assertions"},
 		io.Discard, io.Discard)
-	if err == nil || !strings.Contains(err.Error(), "No traces with a draft assertion matched this replay selection.") {
+	if err == nil || !strings.Contains(err.Error(), "No traces with a draft assertion matched this selection.") {
 		t.Fatalf("empty narrowing error = %v", err)
 	}
 }
@@ -587,7 +587,7 @@ func TestReplayRegistryCLIBoundsSelectionByCategory(t *testing.T) {
 	_, err := RunReplayCLI(context.Background(), registry,
 		[]string{"pipeline", "--code-change", "skip", "--trace-ids", "uncategorized,other,pending", "--limit", "1", "--dry-run", "--category-ids", "cat-1"},
 		io.Discard, io.Discard)
-	if err == nil || !strings.Contains(err.Error(), "No traces with a confirmed assertion in the given categories matched this replay selection.") {
+	if err == nil || !strings.Contains(err.Error(), "No traces with a confirmed assertion in the given categories matched this selection.") {
 		t.Fatalf("empty narrowing error = %v", err)
 	}
 }
@@ -652,7 +652,7 @@ func TestReplayRegistryCLIHelpDescribesCategoryIDs(t *testing.T) {
 	}
 	var stderr bytes.Buffer
 	_, _ = RunReplayCLI(context.Background(), registry, []string{"pipeline", "--help"}, io.Discard, &stderr)
-	for _, want := range []string{"-category-ids", "with --trace-ids or --dataset-ids: replay only the traces carrying a confirmed assertion in one of these categories; which assertions are judged stays the same"} {
+	for _, want := range []string{"-category-ids", "with --trace-ids or --dataset-ids: run only the traces carrying a confirmed assertion in one of these categories; which assertions are judged stays the same"} {
 		if !strings.Contains(stderr.String(), want) {
 			t.Fatalf("help lacks %q: %s", want, stderr.String())
 		}
@@ -666,7 +666,7 @@ func TestReplayRegistryCLIHelpSaysHowToRunOnGitHubActions(t *testing.T) {
 	}
 	var stderr bytes.Buffer
 	_, _ = RunReplayCLI(context.Background(), registry, []string{"pipeline", "--help"}, io.Discard, &stderr)
-	if !strings.Contains(stderr.String(), "Add --cloud to run the same replay on GitHub Actions") {
+	if !strings.Contains(stderr.String(), "Add --cloud to run the same scenarios on GitHub Actions") {
 		t.Fatalf("help lacks the cloud hint: %s", stderr.String())
 	}
 }
@@ -758,7 +758,7 @@ func TestReplayRegistryCLIPrintsExperimentAtStartAndOnFailure(t *testing.T) {
 		t.Fatal(err)
 	}
 	output := stderr.String()
-	replaying := strings.Index(output, "[replay] Replaying")
+	replaying := strings.Index(output, "[replay] Running")
 	started := strings.Index(output, startLine)
 	summary := strings.Index(output, "Summary")
 	if replaying < 0 || started < replaying || summary < started {
@@ -804,7 +804,7 @@ func TestReplayRegistryCLIFailOnErrorReturnsAnErrorOnlyWhenAnItemErrored(t *test
 
 	var stdout bytes.Buffer
 	_, err := RunReplayCLI(context.Background(), registry, []string{"broken", "--code-change", "skip", "--experiment-group-id", "group-1", "--fail-on-error"}, &stdout, io.Discard)
-	want := "[replay] 2 of 2 replayed items errored; exiting 1 because of --fail-on-error"
+	want := "[replay] 2 of 2 items errored; exiting 1 because of --fail-on-error"
 	if err == nil || err.Error() != want {
 		t.Fatalf("error = %v", err)
 	}

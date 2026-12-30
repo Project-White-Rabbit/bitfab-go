@@ -16,7 +16,7 @@ import (
 // ReplayRegistryContext supplies project parameters to the registration's options factory.
 type ReplayRegistryContext struct{ Params map[string]any }
 
-// ReplayRegistration binds a project function and its replay configuration.
+// ReplayRegistration binds a project function and its run configuration.
 // OptionsFactory modifies a per-invocation copy after loading --params and --param.
 // The command line owns the code change, so Options and OptionsFactory cannot
 // set CodeChange, CodeChangeDescription, or CodeChangeFiles.
@@ -28,15 +28,20 @@ type ReplayRegistration struct {
 	OptionsFactory   func(context.Context, ReplayRegistryContext, *ReplayOptions) error
 }
 
-// ReplayRegistry is a project-owned collection used by a compiled replay command.
+// ReplayRegistry is a project-owned collection used by a compiled scenario
+// runner command.
+//
+// Deprecated: Use ScenarioRegistry, which is the same type.
 type ReplayRegistry struct{ entries map[string]ReplayRegistration }
 
 // NewReplayRegistry creates an empty project registry.
+//
+// Deprecated: Use NewScenarioRegistry, which returns the same registry.
 func NewReplayRegistry() *ReplayRegistry {
 	return &ReplayRegistry{entries: map[string]ReplayRegistration{}}
 }
 
-// Register adds a uniquely named callable. Bound replay functions supply their key automatically.
+// Register adds a uniquely named callable. Bound functions supply their key automatically.
 func (r *ReplayRegistry) Register(name string, entry ReplayRegistration) error {
 	if strings.TrimSpace(name) == "" {
 		return fmt.Errorf("bitfab: registry name cannot be empty")
@@ -117,7 +122,7 @@ func (p *registryParameters) Set(value string) error { *p = append(*p, value); r
 func parseRegistryCLI(registry *ReplayRegistry, args []string, stderr io.Writer) (registryCLIArgs, error) {
 	out := registryCLIArgs{visited: map[string]bool{}}
 	if len(args) == 0 {
-		return out, fmt.Errorf("usage: replay <%s> [options]", strings.Join(registry.Names(), "|"))
+		return out, fmt.Errorf("usage: run-scenarios <%s> [options] (replay is the deprecated name)", strings.Join(registry.Names(), "|"))
 	}
 	out.pipeline = args[0]
 	for _, arg := range args[1:] {
@@ -129,10 +134,10 @@ func parseRegistryCLI(registry *ReplayRegistry, args []string, stderr io.Writer)
 			return out, fmt.Errorf("bitfab: --no-code-change was replaced by --code-change skip.")
 		}
 	}
-	fs := flag.NewFlagSet("replay", flag.ContinueOnError)
+	fs := flag.NewFlagSet("run-scenarios", flag.ContinueOnError)
 	fs.SetOutput(stderr)
 	fs.Usage = func() {
-		fmt.Fprintf(fs.Output(), "Usage of %s:\n", fs.Name())
+		fmt.Fprintln(fs.Output(), "Usage of run-scenarios (replay is the deprecated name):")
 		fs.PrintDefaults()
 		fmt.Fprintf(fs.Output(), "\n%s\n", cloudReplayHint)
 	}
@@ -140,7 +145,7 @@ func parseRegistryCLI(registry *ReplayRegistry, args []string, stderr io.Writer)
 	fs.IntVar(&out.attempts, "attempts", 0, "attempts per trace (1..100)")
 	fs.IntVar(&out.concurrency, "concurrency", 0, "maximum concurrent items")
 	fs.IntVar(&out.concurrency, "max-concurrency", 0, "maximum concurrent items")
-	fs.StringVar(&out.traceIDs, "trace-ids", "", "comma-separated trace IDs; with --dataset-ids, replay only these members of the datasets, recorded on the experiment as a subset of them")
+	fs.StringVar(&out.traceIDs, "trace-ids", "", "comma-separated trace IDs; with --dataset-ids, run only these members of the datasets, recorded on the experiment as a subset of them")
 	fs.StringVar(&out.datasetIDs, "dataset-ids", "", "comma-separated dataset IDs")
 	fs.StringVar(&out.datasetIDs, "dataset-id", "", "dataset IDs")
 	fs.StringVar(&out.graderIDs, "grader-ids", "", "comma-separated grader IDs")
@@ -158,15 +163,15 @@ func parseRegistryCLI(registry *ReplayRegistry, args []string, stderr io.Writer)
 	fs.StringVar(&out.params, "params", "", "parameters JSON file")
 	fs.StringVar(&out.seed, "seed", "", "seed cases JSON or JSONL file")
 	fs.StringVar(&out.seed, "cases", "", "seed cases JSON or JSONL file")
-	fs.StringVar(&out.executeItem, "execute-item", "", "internal replay assignment")
+	fs.StringVar(&out.executeItem, "execute-item", "", "internal scenario run assignment")
 	fs.StringVar(&out.fromTrace, "from-trace", "", "trace IDs to reseed")
 	fs.BoolVar(&out.assertions, "only-with-assertions", false, "require confirmed assertions")
-	fs.BoolVar(&out.onlyDrafts, "only-drafts", false, "replay only traces carrying a draft assertion, one nobody has confirmed or rejected yet; with --dataset-ids the run is recorded as a subset of the dataset")
-	fs.StringVar(&out.categoryIDs, "category-ids", "", "with --trace-ids or --dataset-ids: replay only the traces carrying a confirmed assertion in one of these categories; which assertions are judged stays the same")
+	fs.BoolVar(&out.onlyDrafts, "only-drafts", false, "run only traces carrying a draft assertion, one nobody has confirmed or rejected yet; with --dataset-ids the run is recorded as a subset of the dataset")
+	fs.StringVar(&out.categoryIDs, "category-ids", "", "with --trace-ids or --dataset-ids: run only the traces carrying a confirmed assertion in one of these categories; which assertions are judged stays the same")
 	fs.BoolVar(&out.judge, "judge-assertions", false, "deprecated: judging is on by default")
-	fs.BoolVar(&out.skipJudging, "skip-assertion-judging", false, "don't judge confirmed assertions on each replay; judging is on by default and costs model calls")
+	fs.BoolVar(&out.skipJudging, "skip-assertion-judging", false, "don't judge confirmed assertions on each run; judging is on by default and costs model calls")
 	fs.BoolVar(&out.dryRun, "dry-run", false, "resolve inputs without execution")
-	fs.BoolVar(&out.failOnError, "fail-on-error", false, "return an error after printing the result when any replayed item errored; under --dry-run, items whose inputs failed to resolve count")
+	fs.BoolVar(&out.failOnError, "fail-on-error", false, "return an error after printing the result when any item errored; under --dry-run, items whose inputs failed to resolve count")
 	fs.BoolVar(&out.dbBranch, "db-branch", false, "use historical database branches")
 	fs.BoolVar(&out.noDBBranch, "no-db-branch", false, "disable historical database branches")
 	fs.BoolVar(&out.run, "run", false, "execute seed cases")
@@ -212,7 +217,7 @@ func parseRegistryCLI(registry *ReplayRegistry, args []string, stderr io.Writer)
 		return out, fmt.Errorf("bitfab: --attempts supports at most 100")
 	}
 	if out.dbBranch && out.noDBBranch {
-		return out, fmt.Errorf("bitfab: conflicting replay options")
+		return out, fmt.Errorf("bitfab: conflicting run options")
 	}
 	if out.skipExperimentGroup && (out.visited["experiment-group-id"] || out.visited["experiment-group-name"]) {
 		return out, fmt.Errorf("bitfab: --skip-experiment-group cannot be combined with --experiment-group-id or --experiment-group-name")
@@ -360,10 +365,10 @@ func (n registryAssertionNarrowing) keeps(assertions []TraceAssertion) bool {
 
 func (n registryAssertionNarrowing) noTracesMatched() error {
 	if n.onlyDrafts {
-		return fmt.Errorf("bitfab: No traces with a draft assertion matched this replay selection.")
+		return fmt.Errorf("bitfab: No traces with a draft assertion matched this selection.")
 	}
 	if n.categoryIDs != nil {
-		return fmt.Errorf("bitfab: No traces with a confirmed assertion in the given categories matched this replay selection.")
+		return fmt.Errorf("bitfab: No traces with a confirmed assertion in the given categories matched this selection.")
 	}
 	return fmt.Errorf("bitfab: no traces with confirmed assertions matched this selection")
 }
@@ -393,7 +398,7 @@ func hasConfirmedAssertion(assertions []TraceAssertion, categoryIDs []string) bo
 
 func boundRegistryTraceIDs(ctx context.Context, client *Client, ids []string, limit int, narrowing registryAssertionNarrowing) ([]string, error) {
 	if limit < 1 {
-		return nil, fmt.Errorf("bitfab: replay limit must be positive")
+		return nil, fmt.Errorf("bitfab: limit must be positive")
 	}
 	if limit >= len(ids) {
 		return ids, nil
@@ -452,8 +457,11 @@ func checkRegistryCLI(registry *ReplayRegistry, args []string, stderr io.Writer)
 	return err
 }
 
-// RunReplayCLI executes a compiled project's registry command and writes machine-readable results.
+// RunReplayCLI executes a compiled project's scenario runner command and writes machine-readable results.
 // The first argument selects the pipeline; subsequent arguments match the other SDK registry CLIs.
+//
+// Deprecated: Use RunScenariosCLI, which takes the same arguments and flags
+// and returns the same result.
 func RunReplayCLI(ctx context.Context, registry *ReplayRegistry, args []string, stdout, stderr io.Writer) (any, error) {
 	if len(args) > 0 && args[0] == checkArgumentsFlag {
 		return nil, checkRegistryCLI(registry, args[1:], stderr)
@@ -564,7 +572,7 @@ func RunReplayCLI(ctx context.Context, registry *ReplayRegistry, args []string, 
 			bound = parsed.limit
 		}
 		if bound < 0 {
-			return nil, fmt.Errorf("bitfab: replay limit must be positive")
+			return nil, fmt.Errorf("bitfab: limit must be positive")
 		}
 		options.Limit = 0
 		if options.TraceIDs != nil {
@@ -712,18 +720,18 @@ func RunReplayCLI(ctx context.Context, registry *ReplayRegistry, args []string, 
 	if options.OnlyDrafts {
 		selection = " traces with a draft assertion from"
 	}
-	fmt.Fprintf(stderr, "[replay] Replaying%s %q...\n", selection, entry.TraceFunctionKey)
+	fmt.Fprintf(stderr, "[replay] Running%s %q...\n", selection, entry.TraceFunctionKey)
 	options.cliFlags = parsed.flags
 	result, err := entry.Client.Replay(ctx, entry.TraceFunctionKey, entry.Function, &options)
 	if err != nil {
-		var replayErr *ReplayError
+		var replayErr *ScenarioRunError
 		if errors.As(err, &replayErr) && replayErr.ExperimentID != "" {
 			fmt.Fprintf(stderr, "Experiment %s: %s\n", replayErr.ExperimentID, replayErr.ExperimentURL)
 		}
 		return result, err
 	}
 	if len(result.Items) == 0 {
-		return result, fmt.Errorf("bitfab: no traces matched this replay selection")
+		return result, fmt.Errorf("bitfab: no traces matched this selection")
 	}
 	if options.DryRun {
 		for _, item := range result.Items {
@@ -793,9 +801,9 @@ func erroredItemsError(result ReplayResult, dryRun bool) error {
 	if errored == 0 {
 		return nil
 	}
-	noun := "replayed"
+	kind := "items"
 	if dryRun {
-		noun = "resolved"
+		kind = "resolved items"
 	}
-	return fmt.Errorf("[replay] %d of %d %s items errored; exiting 1 because of --fail-on-error", errored, len(result.Items), noun)
+	return fmt.Errorf("[replay] %d of %d %s errored; exiting 1 because of --fail-on-error", errored, len(result.Items), kind)
 }

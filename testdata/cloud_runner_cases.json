@@ -20,7 +20,7 @@
       "expect": {
         "exitCode": 0,
         "stdout": ["bitfab-replay-output-begin", "bitfab-replay-output-end"],
-        "notStdout": ["Replay exited"],
+        "notStdout": ["Scenario runner exited"],
         "result": {
           "exitCode": 0
         },
@@ -40,9 +40,9 @@
           "exitCode": 0
         },
         "summary": [
-          "### Bitfab replay",
+          "### Bitfab scenario run",
           "Exit code: 0",
-          "Replayed: 2, same: 1, changed: 1, errored: 0"
+          "Ran: 2, same: 1, changed: 1, errored: 0"
         ],
         "replayed": {
           "args": [
@@ -83,7 +83,7 @@
         "exitCode": 3,
         "stdout": [
           "boom",
-          "::warning title=Bitfab replay::Replay exited 3, so this job exits with it too"
+          "::warning title=Bitfab scenario run::Scenario runner exited 3, so this job exits with it too"
         ],
         "result": {
           "exitCode": 3,
@@ -132,7 +132,7 @@
           "exitCode": 1
         },
         "summary": [
-          "Replayed: 2, same: 0, changed: 0, errored: 1",
+          "Ran: 2, same: 0, changed: 0, errored: 1",
           "#### Errored items",
           "- `trace t1: rate limited`"
         ]
@@ -375,7 +375,7 @@
       "expect": {
         "exitCode": 1,
         "stderr": [
-          "Cloud replay: BITFAB_REPLAY_CHECK exited 4; its output is above"
+          "Cloud scenario run: BITFAB_REPLAY_CHECK exited 4; its output is above"
         ],
         "replayed": false
       }
@@ -393,7 +393,7 @@
       "expect": {
         "exitCode": 1,
         "stderr": [
-          "Cloud replay: Submit a new replay instead of rerunning an Actions job"
+          "Cloud scenario run: Submit a new scenario run instead of rerunning an Actions job"
         ],
         "replayed": false
       }
@@ -411,7 +411,7 @@
       "expect": {
         "exitCode": 1,
         "stderr": [
-          "Cloud replay: Runner checkout does not match the dispatched commit"
+          "Cloud scenario run: Runner checkout does not match the dispatched commit"
         ],
         "replayed": false
       }
@@ -422,7 +422,7 @@
       "expect": {
         "exitCode": 1,
         "stderr": [
-          "Cloud replay: A replay of dev takes its request from the workflow_dispatch request input, and this run has none"
+          "Cloud scenario run: A scenario run of dev takes its request from the workflow_dispatch request input, and this workflow run has none"
         ],
         "replayed": false
       }
@@ -448,7 +448,7 @@
       "expect": {
         "exitCode": 1,
         "stderr": [
-          "Cloud replay: The request input is neither JSON nor base64-encoded JSON"
+          "Cloud scenario run: The request input is neither JSON nor base64-encoded JSON"
         ],
         "replayed": false
       }
@@ -460,7 +460,9 @@
       },
       "expect": {
         "exitCode": 1,
-        "stderr": ["Cloud replay: The request input must be a JSON object"],
+        "stderr": [
+          "Cloud scenario run: The request input must be a JSON object"
+        ],
         "replayed": false
       }
     },
@@ -475,7 +477,7 @@
       "expect": {
         "exitCode": 1,
         "stderr": [
-          "Cloud replay: Request version 1 is not supported; send version 4, or leave version out"
+          "Cloud scenario run: Request version 1 is not supported; send version 4, or leave version out"
         ],
         "replayed": false
       }
@@ -491,7 +493,7 @@
       "expect": {
         "exitCode": 1,
         "stderr": [
-          "Cloud replay: This replay was submitted by a newer SDK than the one dev installs; the request is version 5 and this SDK reads up to 4"
+          "Cloud scenario run: This run was submitted by a newer SDK than the one dev installs; the request is version 5 and this SDK reads up to 4"
         ],
         "replayed": false
       }
@@ -506,7 +508,7 @@
       },
       "expect": {
         "exitCode": 1,
-        "stderr": ["Cloud replay: The request id must be a UUID"],
+        "stderr": ["Cloud scenario run: The request id must be a UUID"],
         "replayed": false
       }
     },
@@ -522,7 +524,7 @@
       "expect": {
         "exitCode": 1,
         "stderr": [
-          "Cloud replay: The request id does not match the execution_id input"
+          "Cloud scenario run: The request id does not match the execution_id input"
         ],
         "replayed": false
       }
@@ -536,7 +538,9 @@
       },
       "expect": {
         "exitCode": 1,
-        "stderr": ["Cloud replay: Replay arguments must be a list of strings"],
+        "stderr": [
+          "Cloud scenario run: Scenario runner arguments must be a list of strings"
+        ],
         "replayed": false
       }
     },
@@ -549,7 +553,9 @@
       },
       "expect": {
         "exitCode": 1,
-        "stderr": ["Cloud replay: Replay options must be single-line values"],
+        "stderr": [
+          "Cloud scenario run: Scenario runner options must be single-line values"
+        ],
         "replayed": false
       }
     },
@@ -563,7 +569,7 @@
       "expect": {
         "exitCode": 1,
         "stderr": [
-          "Cloud replay: The runner replays locally and never dispatches again"
+          "Cloud scenario run: The cloud runner runs scenarios locally and never dispatches again"
         ],
         "replayed": false
       }
@@ -578,7 +584,7 @@
       },
       "expect": {
         "exitCode": 1,
-        "stderr": ["Cloud replay: timeoutMinutes must be 1..7200"],
+        "stderr": ["Cloud scenario run: timeoutMinutes must be 1..7200"],
         "replayed": false
       }
     },
@@ -592,7 +598,7 @@
       },
       "expect": {
         "exitCode": 1,
-        "stderr": ["Cloud replay: Paths must stay inside the repository"],
+        "stderr": ["Cloud scenario run: Paths must stay inside the repository"],
         "replayed": false
       }
     },
@@ -606,7 +612,7 @@
       "expect": {
         "exitCode": 1,
         "stderr": [
-          "Cloud replay: A dispatched replay runs dev as it is on GitHub, with no snapshot of a checkout, so --code-change working-tree has nothing to compare against there"
+          "Cloud scenario run: A dispatched run uses dev as it is on GitHub, with no snapshot of a checkout, so --code-change working-tree has nothing to compare against there"
         ],
         "replayed": false
       }
@@ -636,7 +642,7 @@
       "expect": {
         "exitCode": 1,
         "stderr": [
-          "Cloud replay: A dispatched replay runs dev as it is on GitHub, so --code-change ref needs --code-change-base naming a branch or commit SHA on GitHub to fetch there"
+          "Cloud scenario run: A dispatched run uses dev as it is on GitHub, so --code-change ref needs --code-change-base naming a branch or commit SHA on GitHub to fetch there"
         ],
         "replayed": false
       }
@@ -654,7 +660,7 @@
       "expect": {
         "exitCode": 1,
         "stderr": [
-          "Cloud replay: API_TOKEN looks like a secret, and --cloud-env values are stored in the snapshot commit on GitHub"
+          "Cloud scenario run: API_TOKEN looks like a secret, and --cloud-env values are stored in the snapshot commit on GitHub"
         ],
         "replayed": false
       }
@@ -672,7 +678,7 @@
       "expect": {
         "exitCode": 1,
         "stderr": [
-          "Cloud replay: GITHUB_SHA belongs to GitHub Actions or the cloud runner and cannot be set per replay"
+          "Cloud scenario run: GITHUB_SHA belongs to GitHub Actions or the cloud runner and cannot be set per run"
         ],
         "replayed": false
       }
@@ -690,7 +696,7 @@
       "expect": {
         "exitCode": 1,
         "stderr": [
-          "Cloud replay: 'A-B' is not an environment variable name; use letters, digits, and underscores"
+          "Cloud scenario run: 'A-B' is not an environment variable name; use letters, digits, and underscores"
         ],
         "replayed": false
       }
@@ -707,7 +713,9 @@
       },
       "expect": {
         "exitCode": 1,
-        "stderr": ["Cloud replay: DATABASE_URL holds a URL with a password"],
+        "stderr": [
+          "Cloud scenario run: DATABASE_URL holds a URL with a password"
+        ],
         "replayed": false
       }
     },
@@ -723,7 +731,7 @@
       },
       "expect": {
         "exitCode": 1,
-        "stderr": ["Cloud replay: NOTE must be a single-line value"],
+        "stderr": ["Cloud scenario run: NOTE must be a single-line value"],
         "replayed": false
       }
     },
@@ -740,7 +748,7 @@
       "expect": {
         "exitCode": 1,
         "stderr": [
-          "Cloud replay: Replay environment must map names to string values"
+          "Cloud scenario run: The run's environment must map names to string values"
         ],
         "replayed": false
       }
@@ -764,7 +772,7 @@
       "expect": {
         "exitCode": 1,
         "stderr": [
-          "Cloud replay: The workflow already reads FEATURE_FLAG from a GitHub secret, so a replay cannot set it; update the secret with bitfab-run-scenarios --cloud-secrets"
+          "Cloud scenario run: The workflow already reads FEATURE_FLAG from a GitHub secret, so a run cannot set it; update the secret with bitfab-run-scenarios --cloud-secrets"
         ],
         "replayed": false
       }
@@ -785,7 +793,7 @@
       "expect": {
         "exitCode": 1,
         "stderr": [
-          "Cloud replay: These replay environment variables are empty on the runner: OPENAI_API_KEY (secret BITFAB_CLOUD_OPENAI_API_KEY)"
+          "Cloud scenario run: These environment variables for the run are empty on the runner: OPENAI_API_KEY (secret BITFAB_CLOUD_OPENAI_API_KEY)"
         ],
         "replayed": false
       }
@@ -806,7 +814,7 @@
       "expect": {
         "exitCode": 0,
         "stdout": [
-          "::warning title=Bitfab replay::SERVICE_JSON has a line of three characters or fewer"
+          "::warning title=Bitfab scenario run::SERVICE_JSON has a line of three characters or fewer"
         ]
       }
     },
@@ -820,7 +828,7 @@
       "expect": {
         "exitCode": 0,
         "stdout": [
-          "::warning title=Bitfab replay::This workflow does not grant id-token: write"
+          "::warning title=Bitfab scenario run::This workflow does not grant id-token: write"
         ]
       }
     },
@@ -1028,7 +1036,7 @@
       "expect": {
         "exitCode": 1,
         "stderr": [
-          "Cloud replay: The runner replays only the snapshot branch its request names; start replays with bitfab-run-scenarios --cloud"
+          "Cloud scenario run: The cloud runner runs only the snapshot branch its request names; start scenario runs with bitfab-run-scenarios --cloud"
         ],
         "replayed": false
       }
@@ -1045,7 +1053,7 @@
       "expect": {
         "exitCode": 1,
         "stderr": [
-          "Cloud replay: This replay was submitted by a different SDK than the one the snapshot installs; match the SDK you run locally to the one in the lockfile"
+          "Cloud scenario run: This run was submitted by a different SDK than the one the snapshot installs; match the SDK you run locally to the one in the lockfile"
         ],
         "replayed": false
       }
@@ -1062,7 +1070,7 @@
       "expect": {
         "exitCode": 1,
         "stderr": [
-          "Cloud replay: This replay was submitted by a newer SDK than the one the snapshot installs"
+          "Cloud scenario run: This run was submitted by a newer SDK than the one the snapshot installs"
         ],
         "replayed": false
       }
@@ -1079,7 +1087,7 @@
       "expect": {
         "exitCode": 1,
         "stderr": [
-          "Cloud replay: The runner replays locally and never dispatches again"
+          "Cloud scenario run: The cloud runner runs scenarios locally and never dispatches again"
         ],
         "replayed": false
       }
@@ -1193,7 +1201,7 @@
       "expect": {
         "exitCode": 1,
         "stderr": [
-          "Cloud replay: The run's event names no default branch, so --code-change default-branch has nothing to compare against; pass --code-change ref with --code-change-base"
+          "Cloud scenario run: The run's event names no default branch, so --code-change default-branch has nothing to compare against; pass --code-change ref with --code-change-base"
         ],
         "replayed": false
       }
@@ -1218,7 +1226,7 @@
       "expect": {
         "exitCode": 1,
         "stderr": [
-          "Cloud replay: Could not fetch no-such-branch from origin to compare against (",
+          "Cloud scenario run: Could not fetch no-such-branch from origin to compare against (",
           "the workflow passes no BITFAB_REPLAY_GIT_TOKEN to fetch it with, so run bitfab-run-scenarios --cloud-update and commit the workflow it updates, or pass --code-change skip"
         ],
         "replayed": false
@@ -1271,7 +1279,7 @@
         "exitCode": 0,
         "stdout": [
           "::add-mask::bf_temporary",
-          "Replaying as the person who started this run, with a key that is turned off when the replay ends"
+          "Running scenarios as the person who started this run, with a key that is turned off when the run ends"
         ],
         "notStdout": ["does not grant id-token"],
         "replayed": {
@@ -1329,7 +1337,7 @@
       "expect": {
         "exitCode": 0,
         "stdout": [
-          "::warning title=Bitfab replay::Bitfab POST replay/cloudKey/redeem failed (HTTP 403): expired, so this run uses the workflow's BITFAB_API_KEY secret"
+          "::warning title=Bitfab scenario run::Bitfab POST replay/cloudKey/redeem failed (HTTP 403): expired, so this run uses the workflow's BITFAB_API_KEY secret"
         ],
         "replayed": {
           "env": {
@@ -1375,7 +1383,7 @@
       "expect": {
         "exitCode": 0,
         "stdout": [
-          "::warning title=Bitfab replay::Bitfab returned no key for the replay token, so this run uses the workflow's BITFAB_API_KEY secret"
+          "::warning title=Bitfab scenario run::Bitfab returned no key for the run's token, so this run uses the workflow's BITFAB_API_KEY secret"
         ],
         "replayed": {
           "env": {
@@ -1401,7 +1409,7 @@
       "expect": {
         "exitCode": 0,
         "stdout": [
-          "::warning title=Bitfab replay::The workflow does not grant id-token: write, so this run cannot prove to Bitfab which run it is; run bitfab-run-scenarios --cloud-update to add it, so this run uses the workflow's BITFAB_API_KEY secret"
+          "::warning title=Bitfab scenario run::The workflow does not grant id-token: write, so this run cannot prove to Bitfab which run it is; run bitfab-run-scenarios --cloud-update to add it, so this run uses the workflow's BITFAB_API_KEY secret"
         ],
         "replayed": {
           "env": {
@@ -1430,8 +1438,8 @@
       "expect": {
         "exitCode": 0,
         "stdout": [
-          "::warning title=Bitfab replay::This workflow still sets BITFAB_REPLAY_BITFAB_API_KEY from a secret named by the run's inputs",
-          "Replaying with the Bitfab API key of the person who started this run"
+          "::warning title=Bitfab scenario run::This workflow still sets BITFAB_REPLAY_BITFAB_API_KEY from a secret named by the run's inputs",
+          "Running scenarios with the Bitfab API key of the person who started this run"
         ],
         "replayed": {
           "env": {
@@ -1450,7 +1458,7 @@
       },
       "expect": {
         "exitCode": 1,
-        "stderr": ["Cloud replay: Expected a repository-relative path"],
+        "stderr": ["Cloud scenario run: Expected a repository-relative path"],
         "replayed": false
       }
     },
@@ -1477,7 +1485,7 @@
       "expect": {
         "exitCode": 0,
         "stdout": [
-          "::warning title=Bitfab replay::Bitfab POST replay/cloudKey/redeem returned a response that is not JSON, so this run uses the workflow's BITFAB_API_KEY secret"
+          "::warning title=Bitfab scenario run::Bitfab POST replay/cloudKey/redeem returned a response that is not JSON, so this run uses the workflow's BITFAB_API_KEY secret"
         ],
         "replayed": {
           "env": {
@@ -1513,7 +1521,7 @@
       "expect": {
         "exitCode": 0,
         "stdout": [
-          "::warning title=Bitfab replay::Could not turn off this replay's key (Bitfab DELETE replay/cloudKey returned a response that is not JSON); it expires on its own 30 minutes after the replay's timeout"
+          "::warning title=Bitfab scenario run::Could not turn off this run's key (Bitfab DELETE replay/cloudKey returned a response that is not JSON); it expires on its own 30 minutes after the run's timeout"
         ],
         "result": {
           "exitCode": 0,
@@ -1551,7 +1559,7 @@
       },
       "expect": {
         "exitCode": 1,
-        "stderr": ["Cloud replay: The request id must be a UUID"],
+        "stderr": ["Cloud scenario run: The request id must be a UUID"],
         "replayed": false
       }
     },
@@ -1563,7 +1571,7 @@
       "expect": {
         "exitCode": 1,
         "stderr": [
-          "Cloud replay: Replay environment must map names to string values"
+          "Cloud scenario run: The run's environment must map names to string values"
         ],
         "replayed": false
       }
@@ -1575,7 +1583,7 @@
       },
       "expect": {
         "exitCode": 1,
-        "stderr": ["Cloud replay: Expected a repository-relative path"],
+        "stderr": ["Cloud scenario run: Expected a repository-relative path"],
         "replayed": false
       }
     },
@@ -1623,7 +1631,7 @@
       },
       "expect": {
         "exitCode": 0,
-        "summary": ["Replayed: 2, same: 1, changed: 1, errored: 0"]
+        "summary": ["Ran: 2, same: 1, changed: 1, errored: 0"]
       }
     },
     {
@@ -1647,7 +1655,7 @@
         "result": {
           "exitCode": 0
         },
-        "summary": ["Replayed: 2, same: 1, changed: 1, errored: 0"]
+        "summary": ["Ran: 2, same: 1, changed: 1, errored: 0"]
       }
     },
     {
@@ -1696,7 +1704,7 @@
       },
       "expect": {
         "exitCode": 0,
-        "summary": ["Replayed: 1, same: 0, changed: 1, errored: 0"]
+        "summary": ["Ran: 1, same: 0, changed: 1, errored: 0"]
       }
     },
     {

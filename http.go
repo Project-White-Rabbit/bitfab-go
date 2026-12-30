@@ -129,7 +129,7 @@ func warnForStubbedBody(dropped []string) {
 		fmt.Sprintf(
 			"a request body held non-serializable value(s) (e.g. %s); "+
 				"they were stubbed so the span still sends, but the trace may be "+
-				"incomplete or not replayable",
+				"incomplete or not runnable",
 			strings.Join(uniqueStrings(dropped), ", "),
 		),
 	)

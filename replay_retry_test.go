@@ -328,7 +328,7 @@ func TestReplayReportsCompletionThatKeepsFailing(t *testing.T) {
 	if !errors.As(err, &replayErr) || replayErr.ExperimentID != "run-1" {
 		t.Fatalf("err = %T %v, want *ReplayError for run-1", err, err)
 	}
-	if statusCode(err) != http.StatusInternalServerError || !strings.Contains(err.Error(), "complete replay") {
+	if statusCode(err) != http.StatusInternalServerError || !strings.Contains(err.Error(), "complete scenario run") {
 		t.Fatalf("err = %v, want the completion HTTP 500", err)
 	}
 	if completeCalls.Load() < 2 {

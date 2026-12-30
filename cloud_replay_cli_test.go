@@ -176,7 +176,7 @@ func TestCloudSaysNodeIsNeededWhenItIsMissing(t *testing.T) {
 
 func TestCloudEntryPointRefusesTheOptionCheckInsteadOfLooping(t *testing.T) {
 	err := RunCloudReplayCLI(context.Background(), []string{"--check-arguments", "pipeline", "--trace-ids", "t1"}, io.Discard, io.Discard)
-	if err == nil || !strings.Contains(err.Error(), "route arguments without --cloud to RunReplayCLI") {
+	if err == nil || !strings.Contains(err.Error(), "route arguments without --cloud to RunScenariosCLI") {
 		t.Fatalf("expected an immediate routing error, got %v", err)
 	}
 }
@@ -227,7 +227,7 @@ func TestCloudExecuteExitsNonZeroWhenTheReplayFails(t *testing.T) {
 	if !errors.As(err, &exit) || exit.ExitCode() == 0 {
 		t.Fatalf("expected a non-zero exit, got %v", err)
 	}
-	if !strings.Contains(stdout, "Replay exited "+strconv.Itoa(exit.ExitCode())+", so this job exits with it too") {
+	if !strings.Contains(stdout, "Scenario runner exited "+strconv.Itoa(exit.ExitCode())+", so this job exits with it too") {
 		t.Fatalf("missing the replay's exit code: %s", stdout)
 	}
 }
@@ -279,7 +279,7 @@ func TestReplayCLIRunsCloudExecuteWithoutNode(t *testing.T) {
 	if strings.Contains(err.Error(), "Node.js") || strings.Contains(stderr.String(), "Node.js") {
 		t.Fatalf("went through the Node.js helper: %v\n%s", err, stderr.String())
 	}
-	for _, text := range []string{"bitfab-replay-output-begin", "bitfab-replay-result ", "Replay exited " + strconv.Itoa(exit.ExitCode()) + ", so this job exits with it too"} {
+	for _, text := range []string{"bitfab-replay-output-begin", "bitfab-replay-result ", "Scenario runner exited " + strconv.Itoa(exit.ExitCode()) + ", so this job exits with it too"} {
 		if !strings.Contains(stdout.String(), text) {
 			t.Fatalf("missing %q from the native runner: %s", text, stdout.String())
 		}

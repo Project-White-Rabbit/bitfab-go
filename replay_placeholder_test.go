@@ -18,7 +18,7 @@ type placeholderRequest struct {
 }
 
 func placeholderSentence(location string) string {
-	return "Bitfab: " + location + ` was recorded as "<unserializable: func(string)>", the text the SDK stores for a value it cannot record, such as a func. Replay cannot pass that back in. Set it in this registry entry's input adapter (ReplayOptions.AdaptInputs).`
+	return "Bitfab: " + location + ` was recorded as "<unserializable: func(string)>", the text the SDK stores for a value it cannot record, such as a func. A scenario run cannot pass that back in. Set it in this registry entry's input adapter (ReplayOptions.AdaptInputs).`
 }
 
 func TestFindRecordedPlaceholder(t *testing.T) {

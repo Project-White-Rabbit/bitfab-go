@@ -21,7 +21,7 @@ const (
 	maxBranchWalk          = 1000
 )
 
-// CodeChangeType names the code change a replay runs against.
+// CodeChangeType names the code change a scenario run tests.
 type CodeChangeType string
 
 const (
@@ -66,7 +66,7 @@ type gitCodeChange struct {
 
 func validateCodeChange(options *ReplayOptions) error {
 	if options == nil || options.CodeChange == "" {
-		return fmt.Errorf("bitfab: replay needs a CodeChange naming the code this run tests: %s.", codeChangeChoices)
+		return fmt.Errorf("bitfab: a scenario run needs a CodeChange naming the code this run tests: %s.", codeChangeChoices)
 	}
 	codeChange := options.CodeChange
 	if !isCodeChangeType(string(codeChange)) {
@@ -116,7 +116,7 @@ func resolveCodeChange(ctx context.Context, options ReplayOptions) (string, []Co
 
 func warnNoCodeChangeFound(codeChange CodeChangeType) {
 	defer func() { recover() }()
-	log.Printf("Bitfab: CodeChange %q found no changed files, so this replay has no code change attached.", string(codeChange))
+	log.Printf("Bitfab: CodeChange %q found no changed files, so this run has no code change attached.", string(codeChange))
 }
 
 func captureCodeChange(ctx context.Context, codeChange CodeChangeType, label string, chosenBase string) (*resolvedCodeChange, error) {

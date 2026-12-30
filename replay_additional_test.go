@@ -224,7 +224,7 @@ func TestReplaySetupFailuresRemainItemScoped(t *testing.T) {
 			options: &ReplayOptions{ExperimentGroupID: "group-1", CodeChange: CodeChangeSkip, AdaptInputs: func([]any, AdaptContext) ([]any, error) {
 				panic("adapter rejected input")
 			}},
-			want: "replay input adapter panicked: adapter rejected input",
+			want: "input adapter panicked: adapter rejected input",
 		},
 		{
 			name: "adapted arity mismatch",
@@ -255,6 +255,9 @@ func TestReplaySetupFailuresRemainItemScoped(t *testing.T) {
 				t.Fatalf("Replay returned whole-run error: %v", err)
 			}
 			item := result.Items[0]
+			if item.RunnerError == nil || item.RunnerError != item.ReplayError {
+				t.Fatalf("runner error = %v, replay error = %v", item.RunnerError, item.ReplayError)
+			}
 			if item.ReplayError == nil || item.TraceError != nil || item.Error == nil || !strings.Contains(*item.Error, test.want) {
 				t.Fatalf("item = %#v", item)
 			}
@@ -357,7 +360,7 @@ func TestWaitForReplayPersistenceUsesTheTimeoutItIsGiven(t *testing.T) {
 	if elapsed := time.Since(started); elapsed > 5*time.Second {
 		t.Fatalf("waited %s, want the 150ms timeout", elapsed)
 	}
-	want := "[bitfab] replay orig-1#0 could not confirm all spans reached Bitfab within 0.15s. The run continues; Bitfab will show this replay as capture incomplete.\n"
+	want := "[bitfab] scenario run orig-1#0 could not confirm all spans reached Bitfab within 0.15s. The run continues; Bitfab will show this run as capture incomplete.\n"
 	if logged.String() != want {
 		t.Fatalf("logged %q, want %q", logged.String(), want)
 	}
@@ -517,7 +520,7 @@ func TestReplayRejectsInvalidClientFunctionAndKey(t *testing.T) {
 
 func TestSerializeReplayResultRejectsUnsupportedResult(t *testing.T) {
 	_, err := SerializeReplayResult(ReplayResult{Items: []ReplayItem{{Result: make(chan int)}}})
-	if err == nil || !strings.Contains(err.Error(), "serialize replay result") {
+	if err == nil || !strings.Contains(err.Error(), "serialize run result") {
 		t.Fatalf("error = %v", err)
 	}
 }
@@ -529,7 +532,7 @@ func TestWriteReplayResultFileReportsDirectoryFailure(t *testing.T) {
 	}
 	t.Setenv("BITFAB_REPLAY_RESULT_PATH", filepath.Join(parent, "result.json"))
 	err := writeReplayResultFile(ReplayResult{})
-	if err == nil || !strings.Contains(err.Error(), "create replay result directory") {
+	if err == nil || !strings.Contains(err.Error(), "create run result directory") {
 		t.Fatalf("error = %v", err)
 	}
 }

@@ -579,9 +579,9 @@ func (c *Client) waitAutoFinalizers(timeout time.Duration) bool {
 // limits, unless Exclude or a Node with Capture=false leaves it out. Calls
 // beneath the root are discovered only in code built, run, or tested through
 // bitfab-instrument; under a plain go build, go run, or go test, Trace records
-// its root alone. Use Node for a call that needs its own name, type, or replay
+// its root alone. Use Node for a call that needs its own name, type, or mock
 // policy. Nested Trace invocations create linked
-// independent roots except during replay and seed, where they remain in the
+// independent roots except during scenario runs and seeding, where they remain in the
 // item-owned trace.
 func (c *Client) Trace(ctx context.Context, key string, fn SpanFunc, opts TraceOptions) (result any, err error) {
 	if fn == nil {

@@ -345,7 +345,7 @@ func TestReplayCompletesWithOneWarningPerUnconfirmedReplay(t *testing.T) {
 	}
 	output := logged.String()
 	for _, label := range []string{"original-trace-1#0", "original-trace-2#0"} {
-		want := "[bitfab] replay " + label + " could not confirm all spans reached Bitfab within 30s. The run continues; Bitfab will show this replay as capture incomplete.\n"
+		want := "[bitfab] scenario run " + label + " could not confirm all spans reached Bitfab within 30s. The run continues; Bitfab will show this run as capture incomplete.\n"
 		if strings.Count(output, want) != 1 {
 			t.Fatalf("want exactly one %q in:\n%s", want, output)
 		}
@@ -538,14 +538,17 @@ func TestReplayAdaptsInputsAndIsolatesFunctionErrors(t *testing.T) {
 	if result.Items[0].Result != "alpha:2" || result.Items[0].Error != nil {
 		t.Fatalf("successful item = %#v", result.Items[0])
 	}
-	if result.Items[1].TraceError == nil || result.Items[1].ReplayError != nil || result.Items[1].Error == nil {
+	if result.Items[0].RunnerError != nil || result.Items[0].ReplayError != nil {
+		t.Fatalf("successful item runner errors = %v, %v", result.Items[0].RunnerError, result.Items[0].ReplayError)
+	}
+	if result.Items[1].TraceError == nil || result.Items[1].RunnerError != nil || result.Items[1].ReplayError != nil || result.Items[1].Error == nil {
 		t.Fatalf("errored item = %#v", result.Items[1])
 	}
 	serialized, err := SerializeReplayResult(result)
 	if err != nil {
 		t.Fatalf("SerializeReplayResult: %v", err)
 	}
-	if !strings.Contains(serialized, `"traceError":{"message":"beta is rejected"`) || !strings.Contains(serialized, `"replayError":null`) {
+	if !strings.Contains(serialized, `"traceError":{"message":"beta is rejected"`) || !strings.Contains(serialized, `"replayError":null`) || !strings.Contains(serialized, `"runnerError":null`) {
 		t.Fatalf("serialized errors = %s", serialized)
 	}
 }
@@ -753,7 +756,7 @@ func TestReplayCallableInvokeRecoversPanic(t *testing.T) {
 		t.Fatalf("prepareReplayCallable: %v", err)
 	}
 	result, err := callable.invoke(context.Background(), nil)
-	if err == nil || err.Error() != "panic in replayed function: broken workflow" {
+	if err == nil || err.Error() != "panic in function: broken workflow" {
 		t.Fatalf("invoke result=%#v error=%v", result, err)
 	}
 }
@@ -1147,7 +1150,7 @@ func TestReplayRefusesSkipExperimentGroupWithAGroupBeforeAnyRequest(t *testing.T
 	client := newTestClient(server.URL)
 	defer client.Close(5 * time.Second)
 
-	want := "bitfab: replay SkipExperimentGroup cannot be combined with ExperimentGroupID or ExperimentGroupName"
+	want := "bitfab: SkipExperimentGroup cannot be combined with ExperimentGroupID or ExperimentGroupName"
 	for _, options := range []*ReplayOptions{
 		{TraceIDs: []string{"trace-1"}, SkipExperimentGroup: true, ExperimentGroupID: "group-1", CodeChange: CodeChangeSkip},
 		{TraceIDs: []string{"trace-1"}, SkipExperimentGroup: true, ExperimentGroupName: "Prompt sweep", CodeChange: CodeChangeSkip},

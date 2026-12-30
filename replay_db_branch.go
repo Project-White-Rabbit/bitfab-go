@@ -94,7 +94,7 @@ type resolveDBBranchResponse struct {
 	Timings       *DBBranchTimings        `json:"timings"`
 }
 
-// ReplayBranch is the historical database branch available to one replay item.
+// ReplayBranch is the historical database branch available to one scenario run.
 // The connection string is intentionally private and excluded from formatting
 // and JSON; obtain it through DatabaseURL, which records that it was accessed.
 type ReplayBranch struct {
@@ -142,7 +142,7 @@ func (branch *ReplayBranch) Format(state fmt.State, _ rune) {
 }
 
 // GetCurrentReplayBranch returns the historical database branch attached to ctx.
-// It returns nil outside replay and when the source trace had no snapshot branch.
+// It returns nil outside a scenario run and when the source trace had no snapshot branch.
 func GetCurrentReplayBranch(ctx context.Context) *ReplayBranch {
 	replay := currentReplayContext(ctx)
 	if replay == nil || replay.dbBranchLease == nil || replay.sourceTraceID == "" {
@@ -164,25 +164,31 @@ func GetCurrentReplayBranch(ctx context.Context) *ReplayBranch {
 	}
 }
 
-// DBBranchReplayError retains a structured branch resolution failure.
-type DBBranchReplayError struct {
+// DBBranchRunnerError retains a structured branch resolution failure.
+type DBBranchRunnerError struct {
 	Code            string
 	Message         string
 	OriginalTraceID string
 	Cause           error
 }
 
-func (err *DBBranchReplayError) Error() string {
+// DBBranchReplayError is the deprecated name of DBBranchRunnerError. It is the
+// same type, so errors.As matches under either name.
+//
+// Deprecated: Use DBBranchRunnerError instead.
+type DBBranchReplayError = DBBranchRunnerError
+
+func (err *DBBranchRunnerError) Error() string {
 	return err.Message
 }
 
-func (err *DBBranchReplayError) Unwrap() error {
+func (err *DBBranchRunnerError) Unwrap() error {
 	return err.Cause
 }
 
-func (err *DBBranchReplayError) itemMessage() string {
+func (err *DBBranchRunnerError) itemMessage() string {
 	return fmt.Sprintf(
-		"Replay requested a database branch for trace %s but it could not be resolved (%s): %s. The function was not run, because replaying it against the live database would produce a result that looks valid but did not use the historical data you asked for.",
+		"This run requested a database branch for trace %s but it could not be resolved (%s): %s. The function was not run, because running it against the live database would produce a result that looks valid but did not use the historical data you asked for.",
 		err.OriginalTraceID,
 		err.Code,
 		err.Message,
@@ -200,10 +206,10 @@ func normalizeDBBranchOptions(options *DBBranchOptions) (map[string]any, error) 
 		return nil, err
 	}
 	if options.MinCU > 0 && options.MaxCU > 0 && options.MinCU > options.MaxCU {
-		return nil, fmt.Errorf("bitfab: replay DB branch min CU must be less than or equal to max CU")
+		return nil, fmt.Errorf("bitfab: DB branch min CU must be less than or equal to max CU")
 	}
 	if len(options.WarmupSQL) > 10_000 {
-		return nil, fmt.Errorf("bitfab: replay DB branch warmup SQL must be at most 10000 characters")
+		return nil, fmt.Errorf("bitfab: DB branch warmup SQL must be at most 10000 characters")
 	}
 	if err := validateComputeRange(options.MinCU, options.MaxCU); err != nil {
 		return nil, err
@@ -237,7 +243,7 @@ func validateComputeUnits(value float64, name string) error {
 	if value >= 18 && value <= 56 && value == float64(int(value)) && int(value)%2 == 0 {
 		return nil
 	}
-	return fmt.Errorf("bitfab: replay DB branch %s must be a supported Neon compute size", name)
+	return fmt.Errorf("bitfab: DB branch %s must be a supported Neon compute size", name)
 }
 
 func validateComputeRange(minCU, maxCU float64) error {
@@ -248,10 +254,10 @@ func validateComputeRange(minCU, maxCU float64) error {
 		if minCU == maxCU || (maxCU <= 16 && maxCU-minCU <= 8) {
 			return nil
 		}
-		return fmt.Errorf("bitfab: replay DB branch autoscaling range may not span more than 8 CU or exceed 16 CU; use equal bounds for a fixed size above 16 CU")
+		return fmt.Errorf("bitfab: DB branch autoscaling range may not span more than 8 CU or exceed 16 CU; use equal bounds for a fixed size above 16 CU")
 	}
 	if max(minCU, maxCU) > 16 {
-		return fmt.Errorf("bitfab: a lone replay DB branch compute bound may not exceed 16 CU")
+		return fmt.Errorf("bitfab: a lone DB branch compute bound may not exceed 16 CU")
 	}
 	return nil
 }
@@ -280,7 +286,7 @@ func (c *Client) resolveReplayDBBranch(
 		replayDBBranchRequestTimeout,
 	)
 	if err != nil {
-		return resolveDBBranchResponse{}, &DBBranchReplayError{
+		return resolveDBBranchResponse{}, &DBBranchRunnerError{
 			Code:            "lease_request_failed",
 			Message:         "Bitfab could not request the database branch: " + err.Error(),
 			OriginalTraceID: originalTraceID,
@@ -342,7 +348,7 @@ func replayDBBranchError(err *dbBranchLeaseErrorWire, originalTraceID string) er
 	if err == nil {
 		return nil
 	}
-	return &DBBranchReplayError{
+	return &DBBranchRunnerError{
 		Code:            err.Code,
 		Message:         err.Message,
 		OriginalTraceID: originalTraceID,
@@ -360,8 +366,8 @@ func cloneAnyMap(source map[string]any) map[string]any {
 	return clone
 }
 
-func asDBBranchReplayError(err error) *DBBranchReplayError {
-	var branchErr *DBBranchReplayError
+func asDBBranchRunnerError(err error) *DBBranchRunnerError {
+	var branchErr *DBBranchRunnerError
 	if errors.As(err, &branchErr) {
 		return branchErr
 	}

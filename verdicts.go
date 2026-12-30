@@ -150,7 +150,7 @@ func resolvePassFailVerdict(verdict Verdict, deprecatedLabel bool, subject strin
 	return verdict, nil
 }
 
-// VerdictTarget names exactly one TraceID or OriginalTraceID. A replay verdict
+// VerdictTarget names exactly one TraceID or OriginalTraceID. A scenario run's verdict
 // uses OriginalTraceID with WithVerdictExperimentID and, optionally, a
 // zero-based Attempt.
 type VerdictTarget struct {
@@ -160,7 +160,7 @@ type VerdictTarget struct {
 	AssertionID     string
 }
 
-// LabelTarget names the trace or replay attempt a verdict scores.
+// LabelTarget names the trace or run attempt a verdict scores.
 //
 // Deprecated: Use VerdictTarget instead.
 type LabelTarget = VerdictTarget
@@ -414,7 +414,7 @@ type HumanLabelOutcome = HumanVerdictOutcome
 // ExternalVerdictUpdate is your own system's pass or fail verdict on an
 // external assertion, one created with AssertionKindExternal, which Bitfab
 // never judges. It names only the assertion: Bitfab finds the trace the
-// assertion is on. Attempt picks the replay attempt when the write passes
+// assertion is on. Attempt picks the run attempt when the write passes
 // WithVerdictExperimentID.
 type ExternalVerdictUpdate struct {
 	AssertionID string
@@ -555,19 +555,19 @@ type VerdictWriteOption func(*verdictWriteConfig)
 // Deprecated: Use VerdictWriteOption instead.
 type LabelWriteOption = VerdictWriteOption
 
-// WithVerdictExperimentID resolves OriginalTraceID and Attempt against a replay experiment.
+// WithVerdictExperimentID resolves OriginalTraceID and Attempt against an experiment.
 func WithVerdictExperimentID(experimentID string) VerdictWriteOption {
 	return func(config *verdictWriteConfig) { config.experimentID = experimentID }
 }
 
-// WithLabelExperimentID resolves OriginalTraceID and Attempt against a replay experiment.
+// WithLabelExperimentID resolves OriginalTraceID and Attempt against an experiment.
 //
 // Deprecated: Use WithVerdictExperimentID instead.
 func WithLabelExperimentID(experimentID string) VerdictWriteOption {
 	return WithVerdictExperimentID(experimentID)
 }
 
-// WithLabelTestRunID resolves OriginalTraceID and Attempt against a replay experiment.
+// WithLabelTestRunID resolves OriginalTraceID and Attempt against an experiment.
 //
 // Deprecated: Use WithVerdictExperimentID instead.
 func WithLabelTestRunID(testRunID string) VerdictWriteOption {
@@ -585,7 +585,7 @@ type VerdictsClient struct {
 type LabelsClient = VerdictsClient
 
 // GenerateEvidence generates suggested evidence for an assertion from the
-// selected original or replay trace.
+// selected trace, an original or one a scenario run produced.
 func (v *VerdictsClient) GenerateEvidence(ctx context.Context, traceID, assertionID string) ([]AssertionVerdictEvidence, error) {
 	var response struct {
 		Evidence []AssertionVerdictEvidence `json:"evidence"`
@@ -598,7 +598,7 @@ func (v *VerdictsClient) GenerateEvidence(ctx context.Context, traceID, assertio
 }
 
 // GenerateLabelEvidence generates suggested evidence for an assertion from
-// the selected original or replay trace.
+// the selected trace, an original or one a scenario run produced.
 //
 // Deprecated: Use GenerateEvidence instead.
 func (v *VerdictsClient) GenerateLabelEvidence(ctx context.Context, traceID, assertionID string) ([]AssertionVerdictEvidence, error) {
@@ -649,7 +649,7 @@ func (v *VerdictsClient) SaveAll(ctx context.Context, updates []VerdictUpdate, o
 	return response.Verdicts, nil
 }
 
-// Skip withholds a verdict for a trace, replay attempt, or assertion whose check did not run.
+// Skip withholds a verdict for a trace, run attempt, or assertion whose check did not run.
 func (v *VerdictsClient) Skip(ctx context.Context, target VerdictTarget, options ...VerdictWriteOption) (*VerdictOutcome, error) {
 	return v.Save(ctx, VerdictUpdate{VerdictTarget: target, Skip: true}, options...)
 }
@@ -662,7 +662,7 @@ func (v *VerdictsClient) Abstain(ctx context.Context, target VerdictTarget, opti
 	return v.Save(ctx, VerdictUpdate{VerdictTarget: target, Verdict: VerdictAbstained}, options...)
 }
 
-// Archive clears a previous verdict for a trace, replay attempt, or assertion.
+// Archive clears a previous verdict for a trace, run attempt, or assertion.
 func (v *VerdictsClient) Archive(ctx context.Context, target VerdictTarget, options ...VerdictWriteOption) (*VerdictOutcome, error) {
 	return v.Save(ctx, VerdictUpdate{VerdictTarget: target, Archive: true}, options...)
 }
@@ -713,7 +713,7 @@ func (v *VerdictsClient) SaveHumanAll(ctx context.Context, updates []HumanVerdic
 // SaveExternal writes one verdict on an external assertion. It counts in
 // every pass rate as soon as it is saved, and a person's or an agent's verdict
 // on the same assertion still counts over it. Pass WithVerdictExperimentID to
-// save it on that experiment's replay of the assertion's trace instead.
+// save it on that experiment's run of the assertion's trace instead.
 func (v *VerdictsClient) SaveExternal(ctx context.Context, update ExternalVerdictUpdate, options ...VerdictWriteOption) (*ExternalVerdictOutcome, error) {
 	outcomes, err := v.SaveExternalAll(ctx, []ExternalVerdictUpdate{update}, options...)
 	if err != nil {

@@ -3,7 +3,7 @@ package bitfab
 import "fmt"
 
 // DBSnapshotConfig optionally fixes the provider used to resolve historical database branches.
-// Without a provider configuration, the server resolves the provider at replay time.
+// Without a provider configuration, the server resolves the provider when the trace is run again.
 type DBSnapshotConfig struct {
 	Provider string
 }

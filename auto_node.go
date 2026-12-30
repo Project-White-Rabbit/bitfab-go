@@ -243,7 +243,7 @@ func enterAutoNode(ctx context.Context, symbol, origin, name string, inputs, out
 // Context returns the context containing the automatically captured current node.
 func (n *AutoNode) Context() context.Context { return n.ctx }
 
-// Mocked reports whether replay selected this call for output substitution.
+// Mocked reports whether a scenario run selected this call for output substitution.
 func (n *AutoNode) Mocked() bool { return n.mocked }
 
 var autoErrorType = reflect.TypeFor[error]()

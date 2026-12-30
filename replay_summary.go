@@ -37,7 +37,7 @@ func renderReplaySummary(pipeline string, result ReplayResult, stderr io.Writer)
 			changed++
 		}
 	}
-	fmt.Fprintf(stderr, "\nSummary\n  Pipeline: %s\n  Replayed: %d\n", pipeline, len(result.Items))
+	fmt.Fprintf(stderr, "\nSummary\n  Pipeline: %s\n  Ran:      %d\n", pipeline, len(result.Items))
 	if result.Attempts > 1 {
 		fmt.Fprintf(stderr, "  Attempts: %d\n", result.Attempts)
 	}

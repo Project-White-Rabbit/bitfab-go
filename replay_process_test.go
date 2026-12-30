@@ -257,7 +257,7 @@ func TestReplayChildUnconfirmedDeliveryWarnsWithoutFailingTheRun(t *testing.T) {
 	}
 	output := stderr.String()
 	for _, label := range []string{"original-trace-1#0", "original-trace-1#1", "original-trace-2#0", "original-trace-2#1"} {
-		want := "[replay] span delivery problem for " + label + ": [bitfab] replay " + label + " could not confirm all spans reached Bitfab within 0.2s. The run continues; Bitfab will show this replay as capture incomplete."
+		want := "[replay] span delivery problem for " + label + ": [bitfab] scenario run " + label + " could not confirm all spans reached Bitfab within 0.2s. The run continues; Bitfab will show this run as capture incomplete."
 		if !strings.Contains(output, want) {
 			t.Fatalf("missing %q on the parent stderr:\n%s", want, output)
 		}

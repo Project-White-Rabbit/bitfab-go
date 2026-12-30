@@ -240,7 +240,7 @@ type TracePropertyValuesUpdate struct {
 }
 
 // TracePropertyValue is a property's value on one trace. It belongs to that
-// trace only: a replay of the trace does not carry it. MetricValue is set for
+// trace only: a scenario run of the trace does not carry it. MetricValue is set for
 // a metric and ClassificationValue for a classification.
 type TracePropertyValue struct {
 	TraceID    string

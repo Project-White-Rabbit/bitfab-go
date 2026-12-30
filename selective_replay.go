@@ -93,7 +93,7 @@ type selectiveRuntime struct {
 
 func validateSelectiveOptions(options *SelectiveReplayOptions) error {
 	if options == nil || len(options.MustRun) < 1 || len(options.MustRun) > 100 {
-		return fmt.Errorf("bitfab: selective replay requires 1–100 MustRun identities")
+		return fmt.Errorf("bitfab: ExperimentalSelectiveReplay requires 1–100 MustRun identities")
 	}
 	for _, node := range options.MustRun {
 		if len(node.TraceFunctionKey) < 1 || len(node.TraceFunctionKey) > 500 || len(node.SpanName) < 1 || len(node.SpanName) > 500 {
@@ -108,10 +108,10 @@ func newSelectiveRuntime(plan *selectivePlan, options *SelectiveReplayOptions) (
 		return nil, err
 	}
 	if plan == nil || plan.Version != 4 || len(plan.Nodes) < 1 || len(plan.Nodes) > 500 || plan.Assertions == nil || plan.UnresolvedMustRun == nil {
-		return nil, fmt.Errorf("bitfab: incompatible selective replay plan")
+		return nil, fmt.Errorf("bitfab: incompatible ExperimentalSelectiveReplay plan")
 	}
 	if !reflect.DeepEqual(plan.Options, *options) {
-		return nil, fmt.Errorf("bitfab: selective replay plan does not match MustRun")
+		return nil, fmt.Errorf("bitfab: ExperimentalSelectiveReplay plan does not match MustRun")
 	}
 	r := &selectiveRuntime{plan: plan, nodes: map[string]*selectiveNode{}, children: map[string][]*selectiveNode{}, parents: map[string]string{}, matchingParents: map[string]string{}, consumed: map[string]map[string]bool{}, required: map[ReplayNodeIdentity]bool{}, reached: map[ReplayNodeIdentity]bool{}, requiredScopes: map[string]bool{}, assertionScopes: map[string]bool{}, assertionNames: map[string]bool{}, observed: map[string]int{}, unresolvedAssertions: []string{}, decisions: []SelectiveReplayDecision{}}
 	for _, key := range options.MustRun {
@@ -121,7 +121,7 @@ func newSelectiveRuntime(plan *selectivePlan, options *SelectiveReplayOptions) (
 	for i := range plan.Nodes {
 		node := &plan.Nodes[i]
 		if node.ID == "" || r.nodes[node.ID] != nil || node.MustRun == nil || node.Reusable == nil || node.TraceFunctionKey == "" || node.SpanName == "" {
-			return nil, fmt.Errorf("bitfab: invalid selective replay node")
+			return nil, fmt.Errorf("bitfab: invalid ExperimentalSelectiveReplay node")
 		}
 		r.nodes[node.ID] = node
 		recorded[node.ReplayNodeIdentity] = true
@@ -131,7 +131,7 @@ func newSelectiveRuntime(plan *selectivePlan, options *SelectiveReplayOptions) (
 	}
 	root := r.nodes[plan.RootID]
 	if root == nil || root.ParentID != nil || !*root.MustRun {
-		return nil, fmt.Errorf("bitfab: selective replay requires a live root")
+		return nil, fmt.Errorf("bitfab: ExperimentalSelectiveReplay requires a live root")
 	}
 	missing := map[ReplayNodeIdentity]bool{}
 	for key := range r.required {
@@ -187,7 +187,7 @@ func newSelectiveRuntime(plan *selectivePlan, options *SelectiveReplayOptions) (
 		for parentID != nil {
 			parent := r.nodes[*parentID]
 			if parent == nil || visited[*parentID] || (*node.MustRun && !*parent.MustRun) {
-				return nil, fmt.Errorf("bitfab: invalid selective replay ancestry")
+				return nil, fmt.Errorf("bitfab: invalid ExperimentalSelectiveReplay ancestry")
 			}
 			visited[*parentID] = true
 			required = required || r.required[parent.ReplayNodeIdentity]
@@ -396,7 +396,7 @@ func (r *selectiveRuntime) enter(key ReplayNodeIdentity, spanID, parentID string
 		decision.Action = "blocked"
 		decision.Reason = "safety-conflict:" + reason
 		r.decisions = append(r.decisions, decision)
-		r.failure = fmt.Errorf("bitfab: selective replay cannot execute or safely reuse safety-mocked node %s (%s)", key.SpanName, reason)
+		r.failure = fmt.Errorf("bitfab: ExperimentalSelectiveReplay cannot execute or safely reuse safety-mocked node %s (%s)", key.SpanName, reason)
 		return nil, true, r.failure
 	}
 	if !mustRun && reusable && (cfg.mockOnReplay || (node != nil && *node.Reusable && cfg.replayReusable)) {

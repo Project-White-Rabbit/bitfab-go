@@ -382,8 +382,8 @@ func TestReplayRefusesInvalidCodeChangeBeforeAnyRequest(t *testing.T) {
 		options *ReplayOptions
 		want    string
 	}{
-		{name: "nil options", options: nil, want: `bitfab: replay needs a CodeChange naming the code this run tests: ` + codeChangeChoices + `.`},
-		{name: "missing", options: &ReplayOptions{}, want: `bitfab: replay needs a CodeChange naming the code this run tests: ` + codeChangeChoices + `.`},
+		{name: "nil options", options: nil, want: `bitfab: a scenario run needs a CodeChange naming the code this run tests: ` + codeChangeChoices + `.`},
+		{name: "missing", options: &ReplayOptions{}, want: `bitfab: a scenario run needs a CodeChange naming the code this run tests: ` + codeChangeChoices + `.`},
 		{name: "unknown", options: &ReplayOptions{CodeChange: "staged"}, want: `bitfab: Unknown CodeChange "staged". Pass ` + codeChangeChoices + `.`},
 		{name: "manual without files", options: &ReplayOptions{ExperimentGroupID: "group-1", CodeChange: CodeChangeManual}, want: `bitfab: CodeChange "manual" needs CodeChangeFiles: the path and before/after contents of each edited file.`},
 		{name: "files without manual", options: &ReplayOptions{ExperimentGroupID: "group-1", CodeChange: CodeChangeWorkingTree, CodeChangeFiles: files}, want: `bitfab: CodeChangeFiles only applies with CodeChange "manual" (got "working-tree").`},
@@ -538,7 +538,7 @@ func TestReplayGitTypeWarnsWhenNothingChanged(t *testing.T) {
 			if body["codeChangeDescription"] != "kept" {
 				t.Fatalf("description = %#v", body["codeChangeDescription"])
 			}
-			want := `Bitfab: CodeChange "` + string(codeChange) + `" found no changed files, so this replay has no code change attached.`
+			want := `Bitfab: CodeChange "` + string(codeChange) + `" found no changed files, so this run has no code change attached.`
 			if !strings.Contains(warnings.String(), want) {
 				t.Fatalf("warnings = %q", warnings.String())
 			}

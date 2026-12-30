@@ -101,7 +101,7 @@ type AssertionKind string
 
 const (
 	// AssertionKindBitfab, the default, means Bitfab decides the assertion on
-	// every replay, with its code where it has some and the LLM judge otherwise.
+	// every run, with its code where it has some and the LLM judge otherwise.
 	AssertionKindBitfab AssertionKind = "bitfab"
 	// AssertionKindExternal means Bitfab never judges it: your own system
 	// posts each verdict with VerdictsClient.SaveExternal. It takes no code,
@@ -122,14 +122,14 @@ const (
 // alongside the run. A thrown error counts as "defer" with no data. It gets
 // one second of compute and may load the data of at most 50 spans within ten
 // seconds. SpanNames lists every span name the code expects a correct run to
-// produce; a name missing from a replay and from the function's other sampled
-// replays marks the code broken instead of failing the replay.
+// produce; a name missing from a run and from the function's other sampled
+// runs marks the code broken instead of failing the run.
 type AssertionCode struct {
 	Source    string   `json:"source"`
 	SpanNames []string `json:"spanNames"`
 }
 
-// TraceAssertion describes what should happen when a trace is replayed.
+// TraceAssertion describes what should happen when a trace is run again.
 type TraceAssertion struct {
 	StatusFields
 	ID      string `json:"id"`
@@ -155,14 +155,14 @@ type TraceAssertion struct {
 	// external assertion.
 	Kind AssertionKind `json:"kind"`
 	// Code decides the verdict before the LLM judge is asked, or is nil when
-	// the judge decides every replay. Bitfab may write code for an assertion in
+	// the judge decides every run. Bitfab may write code for an assertion in
 	// the background after it is saved, so a later GetAssertions read can carry
 	// Code that the save did not.
 	Code *AssertionCode `json:"code"`
-	// CodeBrokenReason says why Code could not run on a replay, or is nil while it runs.
+	// CodeBrokenReason says why Code could not check a run, or is nil while it runs.
 	CodeBrokenReason *string `json:"codeBrokenReason"`
 	// CodeOff is true when Code is kept but turned off, so the LLM judge
-	// decides every replay.
+	// decides every run.
 	CodeOff               bool                 `json:"codeOff"`
 	Source                TraceAssertionSource `json:"source"`
 	HumanNote             *string              `json:"humanNote"`
@@ -271,7 +271,7 @@ type AssertionVerdictEvidence struct {
 // saving and refused when it throws, runs past its time limit, or returns
 // anything other than a result.
 // Point CodeOff to true to keep the code but have the LLM judge decide every
-// replay, for code that turns out to be wrong, and to false to use the code
+// run, for code that turns out to be wrong, and to false to use the code
 // again. Bitfab writes no code for an assertion whose code is off, and new
 // code leaves the setting as it is. Removing the code turns it back on.
 // Leave it nil to keep the current setting.
@@ -496,7 +496,7 @@ func traceAssertionsPath(traceID, suffix string) string {
 	return "/api/sdk/traces/" + url.PathEscape(traceID) + "/assertions" + suffix
 }
 
-// GetAssertions reads the trace's assertions, inheriting from replay ancestors when needed.
+// GetAssertions reads the trace's assertions, inheriting from the traces it was run from when needed.
 //
 // Deprecated: Use Client.Assertions.Get with the scenario's ID instead. A
 // trace ID keeps working for now.

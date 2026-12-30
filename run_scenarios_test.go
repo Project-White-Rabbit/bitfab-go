@@ -3,8 +3,13 @@ package bitfab
 import (
 	"bytes"
 	"context"
+	"encoding/json"
+	"errors"
 	"fmt"
+	"io"
+	"os"
 	"reflect"
+	"strings"
 	"testing"
 	"time"
 )
@@ -96,5 +101,103 @@ func TestScenarioRegistryIsTheReplayRegistry(t *testing.T) {
 	}
 	if replayOut.String() != scenarioOut.String() || replayErrOut.String() != scenarioErrOut.String() {
 		t.Fatalf("outputs differ: replay %q %q, run scenario %q %q", replayOut.String(), replayErrOut.String(), scenarioOut.String(), scenarioErrOut.String())
+	}
+}
+
+func TestRenamedErrorTypesAreTheDeprecatedTypes(t *testing.T) {
+	if reflect.TypeOf(&ScenarioRunError{}) != reflect.TypeOf(&ReplayError{}) {
+		t.Fatal("ScenarioRunError and ReplayError are different types")
+	}
+	if reflect.TypeOf(&DBBranchRunnerError{}) != reflect.TypeOf(&DBBranchReplayError{}) {
+		t.Fatal("DBBranchRunnerError and DBBranchReplayError are different types")
+	}
+	var wrapped error = fmt.Errorf("wrapped: %w", &ScenarioRunError{Message: "run failed"})
+	var runErr *ScenarioRunError
+	var replayErr *ReplayError
+	if !errors.As(wrapped, &runErr) || !errors.As(wrapped, &replayErr) || runErr != replayErr {
+		t.Fatalf("errors.As matched %v and %v", runErr, replayErr)
+	}
+	wrapped = fmt.Errorf("wrapped: %w", &DBBranchReplayError{Code: "branch_create_failed", Message: "no branch"})
+	var branchRunnerErr *DBBranchRunnerError
+	var branchReplayErr *DBBranchReplayError
+	if !errors.As(wrapped, &branchRunnerErr) || !errors.As(wrapped, &branchReplayErr) || branchRunnerErr != branchReplayErr {
+		t.Fatalf("errors.As matched %v and %v", branchRunnerErr, branchReplayErr)
+	}
+}
+
+func TestReplayItemJSONCarriesRunnerErrorBesideReplayError(t *testing.T) {
+	item := ReplayItem{OriginalTraceID: "trace-1", Attempt: 1}
+	setReplaySetupError(&item, &DBBranchRunnerError{Code: "branch_create_failed", Message: "no branch", OriginalTraceID: "trace-1"})
+	if item.RunnerError == nil || item.RunnerError != item.ReplayError {
+		t.Fatalf("runner error = %v, replay error = %v", item.RunnerError, item.ReplayError)
+	}
+	raw, err := json.Marshal(item)
+	if err != nil {
+		t.Fatalf("marshal item: %v", err)
+	}
+	var decoded map[string]any
+	if err := json.Unmarshal(raw, &decoded); err != nil {
+		t.Fatalf("decode item: %v", err)
+	}
+	runner, ok := decoded["runnerError"].(map[string]any)
+	if !ok || !reflect.DeepEqual(decoded["runnerError"], decoded["replayError"]) {
+		t.Fatalf("runnerError = %#v, replayError = %#v", decoded["runnerError"], decoded["replayError"])
+	}
+	if runner["type"] != "*bitfab.DBBranchReplayError" || runner["code"] != "branch_create_failed" {
+		t.Fatalf("runnerError = %#v", runner)
+	}
+}
+
+func TestReplayProgressLineCarriesRunnerErrorBesideReplayError(t *testing.T) {
+	reader, writer, err := os.Pipe()
+	if err != nil {
+		t.Fatalf("os.Pipe: %v", err)
+	}
+	original := os.Stderr
+	os.Stderr = writer
+	t.Cleanup(func() { os.Stderr = original })
+
+	item := ReplayItem{OriginalTraceID: "trace-1", Attempt: 1}
+	setReplaySetupError(&item, errors.New("inputs could not be prepared"))
+	ReportReplayProgress(ReplayItemFinishProgress{ExperimentID: "run-1", Completed: 1, Total: 1, Errored: 1, Item: item})
+	if err := writer.Close(); err != nil {
+		t.Fatalf("close stderr pipe: %v", err)
+	}
+	os.Stderr = original
+	wire, err := io.ReadAll(reader)
+	if err != nil {
+		t.Fatalf("read progress: %v", err)
+	}
+	var decoded struct {
+		Item map[string]any `json:"item"`
+	}
+	if err := json.Unmarshal([]byte(strings.TrimSpace(strings.TrimPrefix(string(wire), "@@bitfab:progress "))), &decoded); err != nil {
+		t.Fatalf("decode progress %q: %v", wire, err)
+	}
+	runner, ok := decoded.Item["runnerError"].(map[string]any)
+	if !ok || runner["message"] != "inputs could not be prepared" || !reflect.DeepEqual(decoded.Item["runnerError"], decoded.Item["replayError"]) {
+		t.Fatalf("progress item = %#v", decoded.Item)
+	}
+}
+
+func TestCloudItemErrorsReadRunnerErrorBeforeReplayError(t *testing.T) {
+	parsed, err := parseCloudJSON(`{"originalTraceId":"trace-1","runnerError":{"message":"runner failed"},"replayError":{"message":"replay failed"}}`)
+	if err != nil {
+		t.Fatalf("parse item: %v", err)
+	}
+	item, ok := parsed.(*cloudObject)
+	if !ok {
+		t.Fatalf("parsed = %T", parsed)
+	}
+	found := cloudItemErrors([]*cloudObject{item})
+	if len(found) != 1 || found[0].(*cloudObject).get("error") != "runner failed" {
+		t.Fatalf("errors = %#v", found)
+	}
+	onlyRunner, err := parseCloudJSON(`{"originalTraceId":"trace-2","runner_error":{"message":"runner failed"}}`)
+	if err != nil {
+		t.Fatalf("parse item: %v", err)
+	}
+	if !cloudItemErrored(onlyRunner.(*cloudObject)) {
+		t.Fatal("an item with only runner_error was not counted as errored")
 	}
 }

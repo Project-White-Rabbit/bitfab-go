@@ -57,28 +57,32 @@ type ReplayInputAdapter func(inputs []any, ctx AdaptContext) ([]any, error)
 
 // ReplayItem is one historical trace executed against the current function.
 type ReplayItem struct {
-	SelectiveReplay    *SelectiveReplayReport `json:"selectiveReplay,omitempty"`
-	Attempt            int                    `json:"attempt"`
-	IngestionType      *string                `json:"ingestionType"`
-	TraceID            *string                `json:"traceId"`
-	OriginalTraceID    string                 `json:"originalTraceId"`
-	OriginalSpanID     string                 `json:"originalSpanId"`
-	SourceTraceID      string                 `json:"sourceTraceId"`
-	SourceSpanID       string                 `json:"sourceSpanId"`
-	Input              []any                  `json:"input"`
-	Result             any                    `json:"result"`
-	OriginalOutput     any                    `json:"originalOutput"`
-	Error              *string                `json:"error"`
-	TraceError         error                  `json:"-"`
-	ReplayError        error                  `json:"-"`
-	DurationMS         *int64                 `json:"durationMs"`
-	OriginalDurationMS *int64                 `json:"originalDurationMs"`
-	OriginalTokens     *TokenUsage            `json:"originalTokens"`
-	OriginalModel      *string                `json:"originalModel"`
-	Tokens             *TokenUsage            `json:"tokens"`
-	Model              *string                `json:"model"`
-	DBSnapshotRef      *DBSnapshotRef         `json:"dbSnapshotRef"`
-	DBBranchTimings    *DBBranchTimings       `json:"dbBranchTimings"`
+	SelectiveReplay *SelectiveReplayReport `json:"selectiveReplay,omitempty"`
+	Attempt         int                    `json:"attempt"`
+	IngestionType   *string                `json:"ingestionType"`
+	TraceID         *string                `json:"traceId"`
+	OriginalTraceID string                 `json:"originalTraceId"`
+	OriginalSpanID  string                 `json:"originalSpanId"`
+	SourceTraceID   string                 `json:"sourceTraceId"`
+	SourceSpanID    string                 `json:"sourceSpanId"`
+	Input           []any                  `json:"input"`
+	Result          any                    `json:"result"`
+	OriginalOutput  any                    `json:"originalOutput"`
+	Error           *string                `json:"error"`
+	TraceError      error                  `json:"-"`
+	// RunnerError is the error from the scenario runner's own setup for this
+	// item, such as resolving its database branch or preparing its inputs.
+	RunnerError error `json:"-"`
+	// Deprecated: Use RunnerError instead. It always holds the same value.
+	ReplayError        error            `json:"-"`
+	DurationMS         *int64           `json:"durationMs"`
+	OriginalDurationMS *int64           `json:"originalDurationMs"`
+	OriginalTokens     *TokenUsage      `json:"originalTokens"`
+	OriginalModel      *string          `json:"originalModel"`
+	Tokens             *TokenUsage      `json:"tokens"`
+	Model              *string          `json:"model"`
+	DBSnapshotRef      *DBSnapshotRef   `json:"dbSnapshotRef"`
+	DBBranchTimings    *DBBranchTimings `json:"dbBranchTimings"`
 	localTraceID       string
 }
 
@@ -88,10 +92,12 @@ func (item ReplayItem) MarshalJSON() ([]byte, error) {
 	return json.Marshal(struct {
 		alias
 		TraceError  any `json:"traceError"`
+		RunnerError any `json:"runnerError"`
 		ReplayError any `json:"replayError"`
 	}{
 		alias:       alias(item),
 		TraceError:  replayErrorJSON(item.TraceError),
+		RunnerError: replayErrorJSON(item.RunnerError),
 		ReplayError: replayErrorJSON(item.ReplayError),
 	})
 }
@@ -105,13 +111,13 @@ func replayErrorJSONAtDepth(err error, depth int) any {
 		return nil
 	}
 	result := map[string]any{
-		"type":    reflect.TypeOf(err).String(),
+		"type":    errorTypeName(err),
 		"message": err.Error(),
 	}
 	if code := errorCode(err); code != "" {
 		result["code"] = code
 	}
-	if branchErr := asDBBranchReplayError(err); branchErr != nil {
+	if branchErr := asDBBranchRunnerError(err); branchErr != nil {
 		result["code"] = branchErr.Code
 		result["originalTraceId"] = branchErr.OriginalTraceID
 	}
@@ -121,7 +127,17 @@ func replayErrorJSONAtDepth(err error, depth int) any {
 	return result
 }
 
-// ReplayResult contains every replayed item and the experiment it created.
+func errorTypeName(err error) string {
+	switch err.(type) {
+	case *DBBranchRunnerError:
+		return "*bitfab.DBBranchReplayError"
+	case *ScenarioRunError:
+		return "*bitfab.ReplayError"
+	}
+	return reflect.TypeOf(err).String()
+}
+
+// ReplayResult contains every item that ran and the experiment it created.
 type ReplayResult struct {
 	Attempts int          `json:"attempts"`
 	Items    []ReplayItem `json:"items"`
@@ -135,8 +151,9 @@ type ReplayResult struct {
 	TestRunURL string `json:"testRunUrl"`
 }
 
-// ReplayError is a whole-run failure that retains all items collected before it failed.
-type ReplayError struct {
+// ScenarioRunError is a whole-run failure that retains all items collected
+// before it failed.
+type ScenarioRunError struct {
 	Message       string
 	Items         []ReplayItem
 	ExperimentID  string
@@ -148,16 +165,22 @@ type ReplayError struct {
 	Cause      error
 }
 
-func (err *ReplayError) Error() string {
+// ReplayError is the deprecated name of ScenarioRunError. It is the same type,
+// so errors.As matches under either name.
+//
+// Deprecated: Use ScenarioRunError instead.
+type ReplayError = ScenarioRunError
+
+func (err *ScenarioRunError) Error() string {
 	return err.Message
 }
 
 // Unwrap returns the underlying persistence or finalization error.
-func (err *ReplayError) Unwrap() error {
+func (err *ScenarioRunError) Unwrap() error {
 	return err.Cause
 }
 
-// ReplayItemStartProgress is emitted when a replay worker starts an item.
+// ReplayItemStartProgress is emitted when a worker starts an item.
 type ReplayItemStartProgress struct {
 	Type         string `json:"type"`
 	ExperimentID string `json:"experimentId"`
@@ -190,7 +213,7 @@ type ReplayExperimentStart struct {
 	ExperimentURL string `json:"experimentUrl"`
 }
 
-// ReplayOptions configures Client.Replay.
+// ReplayOptions configures Client.RunScenarios.
 type ReplayOptions struct {
 	// ExperimentalSelectiveReplay protects MustRun subtrees and assertion evidence.
 	ExperimentalSelectiveReplay *SelectiveReplayOptions
@@ -199,13 +222,13 @@ type ReplayOptions struct {
 	// Attempts repeats each selected trace 1–100 times. Zero defaults to one.
 	Attempts           int
 	OnlyWithAssertions bool
-	// OnlyDrafts replays only the selected traces that carry at least one draft
+	// OnlyDrafts runs only the selected traces that carry at least one draft
 	// assertion, one nobody has confirmed or rejected yet and that is not
 	// archived. It narrows whatever Limit, TraceIDs, DatasetID or DatasetIDs
-	// selected, the way OnlyWithAssertions does. With DatasetIDs it replays the
+	// selected, the way OnlyWithAssertions does. With DatasetIDs it runs the
 	// part of the dataset that carries draft assertions, and the
 	// experiment shows as a subset of that dataset. A selection that narrows to
-	// nothing replays nothing.
+	// nothing runs nothing.
 	OnlyDrafts           bool
 	SkipAssertionJudging bool
 	JudgeAssertions      bool
@@ -227,9 +250,9 @@ type ReplayOptions struct {
 	// carries at most 50 keys.
 	Metadata       map[string]string
 	MaxConcurrency int
-	// CodeChange is required: which code change this replay tests, stored on
+	// CodeChange is required: which code change this run tests, stored on
 	// the resulting experiment so it can be reviewed alongside the results. A
-	// replay without it is refused before any request is sent.
+	// run without it is refused before any request is sent.
 	//   - CodeChangeWorkingTree: the uncommitted changes in the git working
 	//     tree, vs HEAD
 	//   - CodeChangeLastBranch: the diff against the branch this one was cut
@@ -266,9 +289,9 @@ type ReplayOptions struct {
 	// is one series of experiments testing one thing. Reuse the id of the
 	// group whose runs test the same thing, or pass a new UUID with an
 	// ExperimentGroupName, named after what this run tests, to start a group.
-	// A replay without it is refused before any request is sent.
+	// A run without it is refused before any request is sent.
 	ExperimentGroupID string
-	// ExperimentGroupName names the experiment group when this replay creates
+	// ExperimentGroupName names the experiment group when this run creates
 	// it, or when the group exists but has no name yet. A group that already
 	// has a name keeps it. Requires ExperimentGroupID; setting it without one
 	// is refused before any request is sent.
@@ -280,13 +303,13 @@ type ReplayOptions struct {
 	// original traces when there is none. Set it to "original-traces" to
 	// always compare against the original traces.
 	BaselineExperimentID string
-	// SkipExperimentGroup runs the replay without an experiment group, for
+	// SkipExperimentGroup runs without an experiment group, for
 	// scripts and schedules whose runs should not be grouped. It cannot be
 	// combined with ExperimentGroupID or ExperimentGroupName; setting either
 	// with it is refused before any request is sent.
 	SkipExperimentGroup bool
 	// AgentSessionID is the id of the coding agent session that launched this
-	// replay, stored on the experiment so the run can be traced back to that
+	// run, stored on the experiment so the run can be traced back to that
 	// session. When empty, the first non-empty of the CLAUDE_CODE_SESSION_ID,
 	// CODEX_THREAD_ID, and AGENT_SESSION_ID environment variables is used.
 	// At most 255 characters.
@@ -294,13 +317,13 @@ type ReplayOptions struct {
 	DatasetID      string
 	DatasetIDs     []string
 	GraderIDs      []string
-	// CategoryIDs replays only the selected traces that carry a confirmed
+	// CategoryIDs runs only the selected traces that carry a confirmed
 	// assertion in one of these categories. It narrows a TraceIDs, DatasetID
 	// or DatasetIDs selection the way OnlyWithAssertions does, but counts only
 	// assertions filed under a named category. It changes which traces
-	// replay, not which assertions are judged on each replay. Setting it without a trace ID or dataset selection, or to an
+	// run, not which assertions are judged on each run. Setting it without a trace ID or dataset selection, or to an
 	// empty slice, returns an error before any request is sent. A selection
-	// that narrows to nothing replays nothing.
+	// that narrows to nothing runs nothing.
 	CategoryIDs       []string
 	AdaptInputs       ReplayInputAdapter
 	OnItemStart       func(ReplayItemStartProgress)
@@ -311,7 +334,7 @@ type ReplayOptions struct {
 	invocation        map[string]any
 }
 
-// ReportReplayProgress writes a replay lifecycle event using the Bitfab plugin wire protocol.
+// ReportReplayProgress writes a run lifecycle event using the Bitfab plugin wire protocol.
 func ReportReplayProgress(progress any) {
 	defer func() { recover() }()
 	encoded, err := json.Marshal(progress)
@@ -321,11 +344,11 @@ func ReportReplayProgress(progress any) {
 	_, _ = fmt.Fprintf(os.Stderr, "@@bitfab:progress %s\n", encoded)
 }
 
-// SerializeReplayResult returns the complete replay result as JSON.
+// SerializeReplayResult returns the complete run result as JSON.
 func SerializeReplayResult(result ReplayResult) (string, error) {
 	encoded, err := json.Marshal(result)
 	if err != nil {
-		return "", fmt.Errorf("bitfab: serialize replay result: %w", err)
+		return "", fmt.Errorf("bitfab: serialize run result: %w", err)
 	}
 	return string(encoded), nil
 }
@@ -410,7 +433,7 @@ type ReplayFunction struct {
 }
 
 // BindReplayFunction declares the trace function key associated with fn.
-// Client.Replay rejects the value when its declared key differs from the key
+// Client.RunScenarios rejects the value when its declared key differs from the key
 // selected for historical inputs.
 func BindReplayFunction(traceFunctionKey string, fn any) ReplayFunction {
 	return ReplayFunction{traceFunctionKey: traceFunctionKey, fn: fn}
@@ -424,10 +447,13 @@ func (f *Function) BindReplay(fn any) ReplayFunction {
 	return BindReplayFunction(f.traceFunctionKey, fn)
 }
 
-// Replay replays this Function's historical inputs through fn.
+// Replay runs this Function's historical inputs through fn.
+//
+// Deprecated: Use Function.RunScenarios, which takes the same arguments and
+// returns the same result and errors.
 func (f *Function) Replay(ctx context.Context, fn any, options *ReplayOptions) (ReplayResult, error) {
 	if f == nil || f.client == nil {
-		return ReplayResult{}, fmt.Errorf("bitfab: replay requires a bound function client")
+		return ReplayResult{}, fmt.Errorf("bitfab: RunScenarios requires a bound function client")
 	}
 	return f.client.Replay(ctx, f.traceFunctionKey, f.BindReplay(fn), options)
 }
@@ -445,7 +471,7 @@ func resolveReplayFunction(traceFunctionKey string, fn any) (any, error) {
 	}
 	if bound.traceFunctionKey != traceFunctionKey {
 		return nil, fmt.Errorf(
-			"bitfab: function is bound to trace function key %q but replay was called with %q; pass matching keys or the unbound function",
+			"bitfab: function is bound to trace function key %q but the run was started with %q; pass matching keys or the unbound function",
 			bound.traceFunctionKey,
 			traceFunctionKey,
 		)
@@ -467,11 +493,11 @@ var (
 
 func prepareReplayCallable(fn any) (*replayCallable, error) {
 	if fn == nil {
-		return nil, fmt.Errorf("bitfab: replay function is required")
+		return nil, fmt.Errorf("bitfab: function is required")
 	}
 	value := reflect.ValueOf(fn)
 	if value.Kind() != reflect.Func || value.IsNil() {
-		return nil, fmt.Errorf("bitfab: replay function must be a non-nil function")
+		return nil, fmt.Errorf("bitfab: function must be a non-nil function")
 	}
 	typeOfFn := value.Type()
 	callable := &replayCallable{value: value, variadic: typeOfFn.IsVariadic()}
@@ -486,7 +512,7 @@ func prepareReplayCallable(fn any) (*replayCallable, error) {
 	if typeOfFn.NumOut() > 0 {
 		for index := 0; index < typeOfFn.NumOut()-1; index++ {
 			if typeOfFn.Out(index).Implements(errorType) {
-				return nil, fmt.Errorf("bitfab: replay function error must be its final return value")
+				return nil, fmt.Errorf("bitfab: function error must be its final return value")
 			}
 		}
 	}
@@ -562,7 +588,7 @@ func decodeReplayValue(input any, target reflect.Type) (reflect.Value, error) {
 func (callable *replayCallable) invoke(ctx context.Context, inputs []any) (result any, err error) {
 	defer func() {
 		if recovered := recover(); recovered != nil {
-			err = fmt.Errorf("panic in replayed function: %v", recovered)
+			err = fmt.Errorf("panic in function: %v", recovered)
 		}
 	}()
 
@@ -622,11 +648,14 @@ func (callable *replayCallable) invoke(ctx context.Context, inputs []any) (resul
 // Replay fetches historical traces, runs their inputs through fn, and creates an experiment.
 //
 // fn may optionally take context.Context as its first parameter. Its remaining
-// parameters and return values stay fully typed; replay decodes recorded JSON
+// parameters and return values stay fully typed; recorded JSON is decoded
 // into those parameter types. A final error return is treated as the item's
 // trace error. Each invocation is wrapped in a root Bitfab span under
 // traceFunctionKey, so plain functions and functions that create nested spans
-// are both replayable.
+// are both runnable.
+//
+// Deprecated: Use Client.RunScenarios, which takes the same arguments and
+// returns the same result and errors.
 func (c *Client) Replay(
 	ctx context.Context,
 	traceFunctionKey string,
@@ -645,10 +674,10 @@ func (c *Client) Replay(
 		return ReplayResult{}, err
 	}
 	if strings.TrimSpace(c.resolveAPIKey()) == "" {
-		return ReplayResult{}, fmt.Errorf("bitfab: replay requires an API key")
+		return ReplayResult{}, fmt.Errorf("bitfab: running scenarios requires an API key")
 	}
 	if strings.TrimSpace(traceFunctionKey) == "" {
-		return ReplayResult{}, fmt.Errorf("bitfab: replay trace function key is required")
+		return ReplayResult{}, fmt.Errorf("bitfab: trace function key is required")
 	}
 
 	resolved, err := normalizeReplayOptions(options)
@@ -672,7 +701,7 @@ func (c *Client) Replay(
 			return ReplayResult{}, err
 		}
 		if resolved.Mock != MockMarked || len(resolved.MockOverrides) > 0 || resolved.processCommand != nil || (resolved.Concurrency != nil && resolved.Concurrency.Primitive == "process") {
-			return ReplayResult{}, fmt.Errorf("bitfab: selective replay requires marked mocks, no overrides, and in-process execution")
+			return ReplayResult{}, fmt.Errorf("bitfab: ExperimentalSelectiveReplay requires marked mocks, no overrides, and in-process execution")
 		}
 	}
 	start, err := c.startReplay(ctx, traceFunctionKey, resolved)
@@ -798,23 +827,23 @@ func normalizeReplayOptions(options *ReplayOptions) (ReplayOptions, error) {
 		}
 	}
 	if resolved.Attempts < 1 || resolved.Attempts > maxReplayAttempts {
-		return ReplayOptions{}, fmt.Errorf("bitfab: replay attempts must be between 1 and %d", maxReplayAttempts)
+		return ReplayOptions{}, fmt.Errorf("bitfab: attempts must be between 1 and %d", maxReplayAttempts)
 	}
 	if resolved.Limit < 1 || resolved.Limit > maxReplayLimit {
-		return ReplayOptions{}, fmt.Errorf("bitfab: replay limit must be between 1 and %d", maxReplayLimit)
+		return ReplayOptions{}, fmt.Errorf("bitfab: limit must be between 1 and %d", maxReplayLimit)
 	}
 	if resolved.MaxConcurrency < 1 {
-		return ReplayOptions{}, fmt.Errorf("bitfab: replay max concurrency must be at least 1")
+		return ReplayOptions{}, fmt.Errorf("bitfab: max concurrency must be at least 1")
 	}
 	if resolved.SkipExperimentGroup && (resolved.ExperimentGroupID != "" || resolved.ExperimentGroupName != "") {
-		return ReplayOptions{}, fmt.Errorf("bitfab: replay SkipExperimentGroup cannot be combined with ExperimentGroupID or ExperimentGroupName")
+		return ReplayOptions{}, fmt.Errorf("bitfab: SkipExperimentGroup cannot be combined with ExperimentGroupID or ExperimentGroupName")
 	}
 	if resolved.ExperimentGroupName != "" && resolved.ExperimentGroupID == "" {
-		return ReplayOptions{}, fmt.Errorf("bitfab: replay ExperimentGroupName requires ExperimentGroupID")
+		return ReplayOptions{}, fmt.Errorf("bitfab: ExperimentGroupName requires ExperimentGroupID")
 	}
 	resolved.AgentSessionID = strings.TrimSpace(resolved.AgentSessionID)
 	if len(resolved.AgentSessionID) > maxAgentSessionIDLength {
-		return ReplayOptions{}, fmt.Errorf("bitfab: replay AgentSessionID must be at most %d characters", maxAgentSessionIDLength)
+		return ReplayOptions{}, fmt.Errorf("bitfab: AgentSessionID must be at most %d characters", maxAgentSessionIDLength)
 	}
 	mockStrategy, err := normalizeMockStrategy(resolved.Mock)
 	if err != nil {
@@ -823,7 +852,7 @@ func normalizeReplayOptions(options *ReplayOptions) (ReplayOptions, error) {
 	resolved.Mock = mockStrategy
 	for index, override := range resolved.MockOverrides {
 		if override.Match == nil {
-			return ReplayOptions{}, fmt.Errorf("bitfab: replay mock override %d requires a matcher", index)
+			return ReplayOptions{}, fmt.Errorf("bitfab: mock override %d requires a matcher", index)
 		}
 	}
 	resolved.dbBranchSettings, err = normalizeDBBranchOptions(resolved.DBBranch)
@@ -845,13 +874,13 @@ func normalizeReplayOptions(options *ReplayOptions) (ReplayOptions, error) {
 	}
 	if resolved.TraceIDs != nil {
 		if len(resolved.TraceIDs) == 0 {
-			return ReplayOptions{}, fmt.Errorf("bitfab: replay trace IDs must contain at least one ID")
+			return ReplayOptions{}, fmt.Errorf("bitfab: trace IDs must contain at least one ID")
 		}
 		if len(resolved.TraceIDs) > maxReplayTraceIDs {
-			return ReplayOptions{}, fmt.Errorf("bitfab: replay supports at most %d trace IDs", maxReplayTraceIDs)
+			return ReplayOptions{}, fmt.Errorf("bitfab: TraceIDs supports at most %d trace IDs per run", maxReplayTraceIDs)
 		}
 		if options != nil && options.Limit != 0 {
-			log.Printf("Bitfab: replay limit is ignored when trace IDs are provided")
+			log.Printf("Bitfab: limit is ignored when trace IDs are provided")
 		}
 	}
 	return resolved, nil
@@ -859,7 +888,7 @@ func normalizeReplayOptions(options *ReplayOptions) (ReplayOptions, error) {
 
 func resolveDatasetIDs(datasetID string, datasetIDs []string) ([]string, error) {
 	if datasetID != "" && len(datasetIDs) > 0 {
-		return nil, fmt.Errorf("bitfab: replay DatasetID and DatasetIDs are the same selector: set one dataset on DatasetID, or several on DatasetIDs")
+		return nil, fmt.Errorf("bitfab: DatasetID and DatasetIDs are the same selector: set one dataset on DatasetID, or several on DatasetIDs")
 	}
 	if datasetID != "" {
 		return []string{datasetID}, nil
@@ -868,7 +897,7 @@ func resolveDatasetIDs(datasetID string, datasetIDs []string) ([]string, error) 
 		return nil, nil
 	}
 	if len(datasetIDs) == 0 {
-		return nil, fmt.Errorf("bitfab: replay dataset IDs must contain at least one ID")
+		return nil, fmt.Errorf("bitfab: dataset IDs must contain at least one ID")
 	}
 	seen := make(map[string]struct{}, len(datasetIDs))
 	unique := make([]string, 0, len(datasetIDs))
@@ -890,8 +919,8 @@ func (c *Client) replayURL(path string) string {
 	return strings.TrimRight(c.serviceURL, "/") + "/" + strings.TrimLeft(path, "/")
 }
 
-func newReplayRunError(cause error, result ReplayResult) *ReplayError {
-	return &ReplayError{
+func newReplayRunError(cause error, result ReplayResult) *ScenarioRunError {
+	return &ScenarioRunError{
 		Message:       cause.Error(),
 		Items:         result.Items,
 		ExperimentID:  result.ExperimentID,
@@ -994,15 +1023,15 @@ func (c *Client) startReplay(ctx context.Context, traceFunctionKey string, optio
 	}
 	response, err := c.httpClient.request(ctx, "/api/sdk/replay/start", payload, timeout)
 	if err != nil {
-		return startReplayResponse{}, fmt.Errorf("bitfab: start replay: %w", err)
+		return startReplayResponse{}, fmt.Errorf("bitfab: start scenario run: %w", err)
 	}
 	encoded, err := json.Marshal(response)
 	if err != nil {
-		return startReplayResponse{}, fmt.Errorf("bitfab: decode start replay response: %w", err)
+		return startReplayResponse{}, fmt.Errorf("bitfab: decode start scenario run response: %w", err)
 	}
 	var start startReplayResponse
 	if err := json.Unmarshal(encoded, &start); err != nil {
-		return startReplayResponse{}, fmt.Errorf("bitfab: decode start replay response: %w", err)
+		return startReplayResponse{}, fmt.Errorf("bitfab: decode start scenario run response: %w", err)
 	}
 	if start.ExperimentID == "" {
 		start.ExperimentID = start.LegacyExperimentID
@@ -1012,7 +1041,7 @@ func (c *Client) startReplay(ctx context.Context, traceFunctionKey string, optio
 	}
 	// A dry run is the one start the server answers without an experiment.
 	if start.ExperimentID == "" && !options.DryRun {
-		return startReplayResponse{}, fmt.Errorf("bitfab: start replay response omitted the experiment ID")
+		return startReplayResponse{}, fmt.Errorf("bitfab: start scenario run response omitted the experiment ID")
 	}
 	return start, nil
 }
@@ -1025,7 +1054,7 @@ func (c *Client) getReplaySpan(ctx context.Context, spanID string) (replaySpan, 
 		return span, err
 	})
 	if err != nil {
-		return replaySpan{}, fmt.Errorf("bitfab: fetch replay span %s: %w", spanID, err)
+		return replaySpan{}, fmt.Errorf("bitfab: fetch recorded span %s: %w", spanID, err)
 	}
 	return span, nil
 }
@@ -1361,7 +1390,7 @@ func (c *Client) runReplayItem(
 func invokeReplayInputAdapter(adapter ReplayInputAdapter, inputs []any, ctx AdaptContext) (adapted []any, err error) {
 	defer func() {
 		if recovered := recover(); recovered != nil {
-			err = fmt.Errorf("bitfab: replay input adapter panicked: %v", recovered)
+			err = fmt.Errorf("bitfab: input adapter panicked: %v", recovered)
 		}
 	}()
 	return adapter(inputs, ctx)
@@ -1369,10 +1398,11 @@ func invokeReplayInputAdapter(adapter ReplayInputAdapter, inputs []any, ctx Adap
 
 func setReplaySetupError(item *ReplayItem, err error) {
 	message := describeError(err)
-	if branchErr := asDBBranchReplayError(err); branchErr != nil {
+	if branchErr := asDBBranchRunnerError(err); branchErr != nil {
 		message = branchErr.itemMessage()
 	}
 	item.Error = &message
+	item.RunnerError = err
 	item.ReplayError = err
 }
 
@@ -1387,7 +1417,7 @@ func replayLabels(items []ReplayItem) map[string]string {
 }
 
 func unconfirmedReplayWarning(label string, timeout time.Duration, flushed bool) string {
-	message := fmt.Sprintf("[bitfab] replay %s could not confirm all spans reached Bitfab within %gs. The run continues; Bitfab will show this replay as capture incomplete.", label, timeout.Seconds())
+	message := fmt.Sprintf("[bitfab] scenario run %s could not confirm all spans reached Bitfab within %gs. The run continues; Bitfab will show this run as capture incomplete.", label, timeout.Seconds())
 	if !flushed {
 		message += " Some spans likely never left this process."
 	}
@@ -1450,7 +1480,7 @@ func (c *Client) waitForReplayPersistence(ctx context.Context, experimentID stri
 		}
 		if replayClock().After(deadline) {
 			if err != nil {
-				return nil, fmt.Errorf("bitfab: replay traces were not fully persisted before the deadline: %w", err)
+				return nil, fmt.Errorf("bitfab: the run's traces were not fully persisted before the deadline: %w", err)
 			}
 			sort.Strings(missing)
 			for _, traceID := range missing {
@@ -1505,15 +1535,15 @@ func (c *Client) completeReplay(ctx context.Context, experimentID string) (compl
 		}, 30*time.Second)
 	})
 	if err != nil {
-		return completeReplayResponse{}, fmt.Errorf("bitfab: complete replay: %w", err)
+		return completeReplayResponse{}, fmt.Errorf("bitfab: complete scenario run: %w", err)
 	}
 	encoded, err := json.Marshal(response)
 	if err != nil {
-		return completeReplayResponse{}, fmt.Errorf("bitfab: decode complete replay response: %w", err)
+		return completeReplayResponse{}, fmt.Errorf("bitfab: decode complete scenario run response: %w", err)
 	}
 	var complete completeReplayResponse
 	if err := json.Unmarshal(encoded, &complete); err != nil {
-		return completeReplayResponse{}, fmt.Errorf("bitfab: decode complete replay response: %w", err)
+		return completeReplayResponse{}, fmt.Errorf("bitfab: decode complete scenario run response: %w", err)
 	}
 	return complete, nil
 }
@@ -1537,7 +1567,7 @@ func (c *Client) enrichReplayItems(result *ReplayResult, complete completeReplay
 		}
 	}
 	if missing > 0 {
-		log.Printf("Bitfab: server omitted replay trace IDs for %d of %d executed items", missing, executed)
+		log.Printf("Bitfab: server omitted trace IDs for %d of %d executed items", missing, executed)
 	}
 }
 
@@ -1552,11 +1582,11 @@ func writeReplayResultFile(result ReplayResult) error {
 	}
 	if parent := filepath.Dir(path); parent != "." {
 		if err := os.MkdirAll(parent, 0o755); err != nil {
-			return fmt.Errorf("create replay result directory: %w", err)
+			return fmt.Errorf("create run result directory: %w", err)
 		}
 	}
 	if err := os.WriteFile(path, []byte(serialized+"\n"), 0o644); err != nil {
-		return fmt.Errorf("write replay result file: %w", err)
+		return fmt.Errorf("write run result file: %w", err)
 	}
 	return nil
 }

@@ -10,7 +10,7 @@ type JustificationSpan struct {
 type Justification []JustificationSpan
 
 // AssertionStatus is an assertion's review status. Only a confirmed assertion
-// is checked on a replay; a draft is checked by nothing.
+// is checked on a scenario run; a draft is checked by nothing.
 type AssertionStatus string
 
 const (

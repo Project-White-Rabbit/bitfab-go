@@ -120,7 +120,7 @@ func enforcePayloadBudgetWithLimit(
 	warnOnce(
 		"payload:over-budget",
 		fmt.Sprintf(
-			"a span payload exceeded %d bytes; its largest field(s) (%s) were replaced with placeholders so the span still ships. The span is incomplete and may not be replayable.",
+			"a span payload exceeded %d bytes; its largest field(s) (%s) were replaced with placeholders so the span still ships. The span is incomplete and may not be runnable.",
 			maxBytes,
 			strings.Join(uniqueStrings(trimmed), ", "),
 		),

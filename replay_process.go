@@ -39,7 +39,7 @@ func runAssignedReplayItem(ctx context.Context, entry ReplayRegistration, option
 		return ReplayItem{}, err
 	}
 	if assignment.ExperimentID == "" || assignment.LocalTraceID == "" || assignment.ResultPath == "" {
-		return ReplayItem{}, fmt.Errorf("bitfab: invalid replay assignment")
+		return ReplayItem{}, fmt.Errorf("bitfab: invalid scenario run assignment")
 	}
 	assignment.ServerItem.attempt = assignment.Attempt
 	normalized, err := normalizeReplayOptions(&options)
@@ -303,7 +303,7 @@ func runReplayChild(ctx context.Context, options ReplayOptions, dir string, inde
 		return item
 	}
 	detail := replayChildLogTail(logPath)
-	setReplaySetupError(&item, fmt.Errorf("bitfab: replay child exited without writing a result: %v%s", err, detail))
+	setReplaySetupError(&item, fmt.Errorf("bitfab: scenario run child process exited without writing a result: %v%s", err, detail))
 	return item
 }
 

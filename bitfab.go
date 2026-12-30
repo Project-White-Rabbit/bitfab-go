@@ -168,7 +168,7 @@ type Client struct {
 	Labels *VerdictsClient
 	// Graders reads the individual verdicts recorded by automated graders.
 	Graders *GradersClient
-	// Experiments lists and reads replay runs and their rollups.
+	// Experiments lists and reads experiments and their rollups.
 	Experiments *ExperimentsClient
 }
 
@@ -210,7 +210,7 @@ func WithServiceURL(url string) Option {
 	return func(c *Client) { c.serviceURL = url }
 }
 
-// WithEnabled is a deprecated alias for WithCaptureEnabled. Replay and seed
+// WithEnabled is a deprecated alias for WithCaptureEnabled. Scenario runs and seed
 // execution still record when ordinary capture is disabled.
 func WithEnabled(enabled bool) Option {
 	return func(c *Client) {
@@ -219,7 +219,7 @@ func WithEnabled(enabled bool) Option {
 	}
 }
 
-// WithCaptureEnabled controls ordinary tracing while preserving replay and seed capture.
+// WithCaptureEnabled controls ordinary tracing while preserving scenario run and seed capture.
 func WithCaptureEnabled(enabled bool) Option {
 	return func(c *Client) { c.captureDisabled = !enabled }
 }
@@ -444,7 +444,7 @@ func WithFinalize(finalize SpanFinalizer) SpanOption {
 }
 
 // WithExperimentID attributes a span and the trace it starts to an experiment.
-// Replay attribution takes precedence so items remain in their experiment.
+// Attribution set by a scenario run takes precedence so items remain in their experiment.
 func WithExperimentID(experimentID string) SpanOption {
 	return func(c *spanConfig) { c.experimentID = experimentID }
 }
@@ -480,13 +480,13 @@ func WithCaptureWhen(captureWhen CaptureWhen) SpanOption {
 }
 
 // WithMockOnReplay marks a closure-style child Span for recorded-output
-// substitution under the default MockMarked replay strategy.
+// substitution under the default MockMarked strategy.
 func WithMockOnReplay(mock bool) SpanOption {
 	return func(c *spanConfig) { c.mockOnReplay = mock }
 }
 
 // WithReplayReusable declares the whole subtree output-only and dependent only
-// on JSON inputs. Both capture-time and replay-time declarations must permit reuse.
+// on JSON inputs. The declarations at capture time and at run time must both permit reuse.
 func WithReplayReusable(reusable bool) SpanOption {
 	return func(c *spanConfig) { c.replayReusable = reusable }
 }
@@ -527,7 +527,7 @@ func normalizeCaptureWhen(captureWhen CaptureWhen, traceFunctionKey string) Capt
 // If fn returns an error, it is captured in the span data and returned to the caller.
 //
 // Deprecated: Use Trace, which records its root and every first-party call
-// beneath it, and Node for a call that needs its own name, type, or replay
+// beneath it, and Node for a call that needs its own name, type, or mock
 // policy. Trace discovers those calls only in code built, run, or tested
 // through bitfab-instrument; under a plain go build, go run, or go test it
 // records its root alone. Span keeps working and nothing warns at runtime.
@@ -793,7 +793,7 @@ func (c *Client) beginSpan(ctx context.Context) (id spanIdentity, ok bool) {
 // to record data on the span.
 //
 // Deprecated: Use Trace, which records its root and every first-party call
-// beneath it, and Node for a call that needs its own name, type, or replay
+// beneath it, and Node for a call that needs its own name, type, or mock
 // policy. Trace discovers those calls only in code built, run, or tested
 // through bitfab-instrument; under a plain go build, go run, or go test it
 // records its root alone. Start keeps working and nothing warns at runtime.
@@ -928,7 +928,7 @@ func (c *Client) Close(timeout time.Duration) bool {
 }
 
 // GetFunction returns a Function bound to the given traceFunctionKey, for
-// replaying that key with Replay and BindReplay. Its Span and Start methods are
+// running that key's scenarios with RunScenarios and BindReplay. Its Span and Start methods are
 // deprecated; record new code with Trace.
 func (c *Client) GetFunction(traceFunctionKey string) *Function {
 	c.httpClient.simulationPlan.refreshFor(context.Background())
@@ -938,11 +938,11 @@ func (c *Client) GetFunction(traceFunctionKey string) *Function {
 	}
 }
 
-// RegisterMockOverride appends a client-scoped replay override.
+// RegisterMockOverride appends a client-scoped mock override.
 // Per-call ReplayOptions.MockOverrides take precedence over registered values.
 func (c *Client) RegisterMockOverride(override MockOverride) error {
 	if override.Match == nil {
-		return fmt.Errorf("bitfab: replay mock override requires a matcher")
+		return fmt.Errorf("bitfab: mock override requires a matcher")
 	}
 	c.mockOverridesMu.Lock()
 	defer c.mockOverridesMu.Unlock()
@@ -963,7 +963,7 @@ func (c *Client) registeredMockOverrides() []MockOverride {
 	return append([]MockOverride(nil), c.mockOverrides...)
 }
 
-// Function binds a traceFunctionKey for replay and for the deprecated Span and
+// Function binds a traceFunctionKey for running scenarios and for the deprecated Span and
 // Start methods.
 type Function struct {
 	client           *Client
@@ -973,7 +973,7 @@ type Function struct {
 // Span executes fn inside a traced span using this Function's traceFunctionKey.
 //
 // Deprecated: Use Trace, which records its root and every first-party call
-// beneath it, and Node for a call that needs its own name, type, or replay
+// beneath it, and Node for a call that needs its own name, type, or mock
 // policy. Trace discovers those calls only in code built, run, or tested
 // through bitfab-instrument; under a plain go build, go run, or go test it
 // records its root alone. Span keeps working and nothing warns at runtime.
@@ -986,7 +986,7 @@ func (f *Function) Span(ctx context.Context, fn SpanFunc, opts ...SpanOption) (a
 // Start begins a new span using this Function's traceFunctionKey.
 //
 // Deprecated: Use Trace, which records its root and every first-party call
-// beneath it, and Node for a call that needs its own name, type, or replay
+// beneath it, and Node for a call that needs its own name, type, or mock
 // policy. Trace discovers those calls only in code built, run, or tested
 // through bitfab-instrument; under a plain go build, go run, or go test it
 // records its root alone. Start keeps working and nothing warns at runtime.
