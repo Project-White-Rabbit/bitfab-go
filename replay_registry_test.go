@@ -834,8 +834,7 @@ func TestRecordRegistryFlagSendsCommaSeparatedIDsAsLists(t *testing.T) {
 	fs := flag.NewFlagSet("replay", flag.ContinueOnError)
 	fs.String("trace-ids", "", "")
 	fs.String("dataset-id", "", "")
-	fs.String("grader-ids", "", "")
-	if err := fs.Parse([]string{"--trace-ids", "a, b,,c", "--dataset-id", "ds-1", "--grader-ids", "g-1"}); err != nil {
+	if err := fs.Parse([]string{"--trace-ids", "a, b,,c", "--dataset-id", "ds-1"}); err != nil {
 		t.Fatal(err)
 	}
 	flags := map[string]any{}
@@ -843,7 +842,6 @@ func TestRecordRegistryFlagSendsCommaSeparatedIDsAsLists(t *testing.T) {
 	want := map[string]any{
 		"trace-ids":   []string{"a", "b", "c"},
 		"dataset-ids": []string{"ds-1"},
-		"grader-ids":  []string{"g-1"},
 	}
 	if !reflect.DeepEqual(flags, want) {
 		t.Fatalf("flags = %#v, want %#v", flags, want)

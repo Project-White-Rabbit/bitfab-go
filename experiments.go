@@ -162,7 +162,7 @@ type ExperimentJitter struct {
 }
 
 // ExperimentRollup breaks a run down: Traces tallies the traces the run produced, Verdicts
-// tallies scored assertions and graders, Checks tallies raw checks before the
+// tallies scored assertions, Checks tallies raw checks before the
 // pass threshold, and Categories tallies the assertions in each category.
 type ExperimentRollup struct {
 	Traces        ExperimentTally           `json:"traces"`

@@ -843,7 +843,6 @@ func TestReplaySendsExperimentOptionsAndExplicitTraceIDs(t *testing.T) {
 			ExperimentGroupName:  "Prompt sweep",
 			BaselineExperimentID: "experiment-0",
 			DatasetID:            "dataset-1",
-			GraderIDs:            []string{"grader-1"},
 		},
 	)
 	if err != nil {
@@ -869,9 +868,6 @@ func TestReplaySendsExperimentOptionsAndExplicitTraceIDs(t *testing.T) {
 	}
 	if got := state.startBody["traceIds"].([]any); len(got) != 2 {
 		t.Errorf("trace IDs = %#v", got)
-	}
-	if got := state.startBody["graderIds"].([]any); len(got) != 1 {
-		t.Errorf("grader IDs = %#v", got)
 	}
 	if got := state.startBody["codeChangeFiles"].([]any); len(got) != 1 {
 		t.Errorf("code change files = %#v", got)

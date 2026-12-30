@@ -6,26 +6,18 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
-	"time"
 )
 
-// DatasetGraderRef identifies a grader assigned to a dataset.
-type DatasetGraderRef struct {
-	ID   string  `json:"id"`
-	Name *string `json:"name"`
-}
-
 // Dataset is a named bucket of traces scoped to one trace function.
-// Experiments run against it and its graders score its members.
+// Experiments run against it.
 type Dataset struct {
-	ID               string             `json:"id"`
-	TraceFunctionKey string             `json:"traceFunctionKey"`
-	Name             string             `json:"name"`
-	Description      *string            `json:"description"`
-	TraceCount       int                `json:"traceCount"`
-	Graders          []DatasetGraderRef `json:"graders"`
-	CreatedAt        string             `json:"createdAt"`
-	UpdatedAt        string             `json:"updatedAt"`
+	ID               string  `json:"id"`
+	TraceFunctionKey string  `json:"traceFunctionKey"`
+	Name             string  `json:"name"`
+	Description      *string `json:"description"`
+	TraceCount       int     `json:"traceCount"`
+	CreatedAt        string  `json:"createdAt"`
+	UpdatedAt        string  `json:"updatedAt"`
 	// Golden is true when the dataset is marked golden for the whole
 	// organization as a trusted reference set, which lists it first in the
 	// Bitfab app, and false otherwise.
@@ -115,109 +107,6 @@ type RemoveDatasetTracesResult struct {
 	RemovedTraceIDs    []string `json:"removedTraceIds"`
 	NotPresentTraceIDs []string `json:"notPresentTraceIds"`
 }
-
-// AddDatasetGradersResult reports partial acceptance of an AddGraders call.
-type AddDatasetGradersResult struct {
-	Dataset                  Dataset  `json:"dataset"`
-	AddedGraderIDs           []string `json:"addedGraderIds"`
-	AlreadyAssignedGraderIDs []string `json:"alreadyAssignedGraderIds"`
-	SkippedGraderIDs         []string `json:"skippedGraderIds"`
-}
-
-// RemoveDatasetGradersResult reports which graders were unassigned.
-type RemoveDatasetGradersResult struct {
-	Dataset              Dataset  `json:"dataset"`
-	RemovedGraderIDs     []string `json:"removedGraderIds"`
-	NotAssignedGraderIDs []string `json:"notAssignedGraderIds"`
-}
-
-// GraderRerunStatus is the lifecycle state of a grader re-run.
-type GraderRerunStatus string
-
-const (
-	GraderRerunPending   GraderRerunStatus = "pending"
-	GraderRerunRunning   GraderRerunStatus = "running"
-	GraderRerunCompleted GraderRerunStatus = "completed"
-	GraderRerunErrored   GraderRerunStatus = "errored"
-)
-
-// Terminal reports whether the run has finished, successfully or not.
-func (s GraderRerunStatus) Terminal() bool {
-	return s == GraderRerunCompleted || s == GraderRerunErrored
-}
-
-// GraderRerunProgress is the running tally of a grader re-run.
-type GraderRerunProgress struct {
-	CompletedTraces int `json:"completedTraces"`
-	TotalTraces     int `json:"totalTraces"`
-	GraderCount     int `json:"graderCount"`
-}
-
-// GraderRerunResult is the summary of a completed grader re-run.
-type GraderRerunResult struct {
-	TracesGraded int `json:"tracesGraded"`
-	GradersRun   int `json:"gradersRun"`
-}
-
-// GraderRerun is one grader re-run over a dataset.
-type GraderRerun struct {
-	ID        string               `json:"id"`
-	Status    GraderRerunStatus    `json:"status"`
-	GraderIDs []string             `json:"graderIds"`
-	Progress  *GraderRerunProgress `json:"progress"`
-	Result    *GraderRerunResult   `json:"result"`
-	Error     *string              `json:"error"`
-	CreatedAt string               `json:"createdAt"`
-	UpdatedAt string               `json:"updatedAt"`
-}
-
-// RerunGradersOptions configures RerunGraders. GraderIDs defaults to every
-// grader assigned to the dataset. Timeout bounds the wait and defaults to 90s.
-type RerunGradersOptions struct {
-	GraderIDs []string
-	Timeout   time.Duration
-}
-
-// RerunGradersResult is the completed run RerunGraders started or joined.
-type RerunGradersResult struct {
-	Run            GraderRerun `json:"run"`
-	JoinedExisting bool        `json:"joinedExisting"`
-}
-
-// GraderRerunError is returned by RerunGraders when the run ends errored.
-type GraderRerunError struct {
-	DatasetID string
-	Run       GraderRerun
-}
-
-func (e *GraderRerunError) Error() string {
-	reason := "no reason recorded"
-	if e.Run.Error != nil && *e.Run.Error != "" {
-		reason = *e.Run.Error
-	}
-	return fmt.Sprintf("bitfab: grader rerun on dataset %s errored: %s", e.DatasetID, reason)
-}
-
-// GraderRerunTimeoutError is returned by RerunGraders when Timeout elapses
-// before the run finishes. The run keeps going on Bitfab. Read it later with
-// GetGraderRerun and Run.ID.
-type GraderRerunTimeoutError struct {
-	DatasetID string
-	Timeout   time.Duration
-	Run       GraderRerun
-}
-
-func (e *GraderRerunTimeoutError) Error() string {
-	return fmt.Sprintf(
-		"bitfab: grader rerun %s on dataset %s still %s after %s. It keeps going on Bitfab, read it later with GetGraderRerun",
-		e.Run.ID, e.DatasetID, e.Run.Status, e.Timeout,
-	)
-}
-
-const (
-	defaultRerunTimeout = 90 * time.Second
-	rerunPollGap        = time.Second
-)
 
 // DatasetsClient creates, reads, and modifies datasets for the authenticated
 // organization, the same operations the Bitfab MCP dataset tools expose to a
@@ -316,7 +205,7 @@ func (d *DatasetsClient) Get(ctx context.Context, datasetID string) (*Dataset, e
 }
 
 // Update renames a dataset, changes its description, or marks it golden or
-// archived, keeping its id, traces, and graders. A blank name, or a name already used by another dataset on the
+// archived, keeping its id and traces. A blank name, or a name already used by another dataset on the
 // same trace function, fails with a 400. A dataset outside this organization
 // fails with a 404.
 func (d *DatasetsClient) Update(ctx context.Context, datasetID string, params UpdateDatasetParams) (*Dataset, error) {
@@ -413,91 +302,4 @@ func (d *DatasetsClient) RemoveTraces(ctx context.Context, datasetID string, tra
 		return nil, err
 	}
 	return &result, nil
-}
-
-// AddGraders assigns graders to the dataset (1 to 100 ids per call). Graders
-// outside the organization or under another trace function are reported in
-// SkippedGraderIDs rather than failing the call.
-func (d *DatasetsClient) AddGraders(ctx context.Context, datasetID string, graderIDs []string) (*AddDatasetGradersResult, error) {
-	var result AddDatasetGradersResult
-	if err := d.post(ctx, datasetPath(datasetID, "/graders"), map[string]any{"graderIds": graderIDs}, &result); err != nil {
-		return nil, err
-	}
-	return &result, nil
-}
-
-// RemoveGraders unassigns graders from the dataset.
-func (d *DatasetsClient) RemoveGraders(ctx context.Context, datasetID string, graderIDs []string) (*RemoveDatasetGradersResult, error) {
-	var result RemoveDatasetGradersResult
-	if err := d.post(ctx, datasetPath(datasetID, "/removeGraders"), map[string]any{"graderIds": graderIDs}, &result); err != nil {
-		return nil, err
-	}
-	return &result, nil
-}
-
-// RerunGraders re-runs graders over every trace in the dataset and blocks
-// until the run finishes. An unassigned grader id is rejected. A request
-// matching an in-flight run joins it. An errored run returns a
-// *GraderRerunError, and a run still going after options.Timeout returns a
-// *GraderRerunTimeoutError. Run it in a goroutine to do other work meanwhile,
-// and cancel it with ctx.
-func (d *DatasetsClient) RerunGraders(ctx context.Context, datasetID string, options RerunGradersOptions) (*RerunGradersResult, error) {
-	payload := map[string]any{}
-	if options.GraderIDs != nil {
-		payload["graderIds"] = options.GraderIDs
-	}
-	var started RerunGradersResult
-	if err := d.post(ctx, datasetPath(datasetID, "/rerunGraders"), payload, &started); err != nil {
-		return nil, err
-	}
-
-	timeout := options.Timeout
-	if timeout <= 0 {
-		timeout = defaultRerunTimeout
-	}
-	deadline := time.Now().Add(timeout)
-	run := started.Run
-	for !run.Status.Terminal() {
-		remaining := time.Until(deadline)
-		if remaining <= 0 {
-			return nil, &GraderRerunTimeoutError{DatasetID: datasetID, Timeout: timeout, Run: run}
-		}
-		timer := time.NewTimer(min(rerunPollGap, remaining))
-		select {
-		case <-ctx.Done():
-			timer.Stop()
-			return nil, ctx.Err()
-		case <-timer.C:
-		}
-		latest, err := d.GetGraderRerun(ctx, datasetID, run.ID)
-		if err != nil {
-			return nil, err
-		}
-		if latest != nil {
-			run = *latest
-		}
-	}
-	if run.Status == GraderRerunErrored {
-		return nil, &GraderRerunError{DatasetID: datasetID, Run: run}
-	}
-	return &RerunGradersResult{Run: run, JoinedExisting: started.JoinedExisting}, nil
-}
-
-// GetGraderRerun returns the run named by runID, or the dataset's active run
-// when runID is empty. A nil run means nothing is active or the run is not
-// this dataset's.
-func (d *DatasetsClient) GetGraderRerun(ctx context.Context, datasetID, runID string) (*GraderRerun, error) {
-	endpoint := datasetPath(datasetID, "/rerunGraders")
-	if runID != "" {
-		query := url.Values{}
-		query.Set("runId", runID)
-		endpoint += "?" + query.Encode()
-	}
-	var response struct {
-		Run *GraderRerun `json:"run"`
-	}
-	if err := d.httpClient.get(ctx, endpoint, &response); err != nil {
-		return nil, err
-	}
-	return response.Run, nil
 }

@@ -316,7 +316,6 @@ type ReplayOptions struct {
 	AgentSessionID string
 	DatasetID      string
 	DatasetIDs     []string
-	GraderIDs      []string
 	// CategoryIDs runs only the selected traces that carry a confirmed
 	// assertion in one of these categories. It narrows a TraceIDs, DatasetID
 	// or DatasetIDs selection the way OnlyWithAssertions does, but counts only
@@ -997,9 +996,6 @@ func (c *Client) startReplay(ctx context.Context, traceFunctionKey string, optio
 		payload["datasetId"] = options.DatasetIDs[0]
 	} else if len(options.DatasetIDs) > 1 {
 		payload["datasetIds"] = options.DatasetIDs
-	}
-	if options.GraderIDs != nil {
-		payload["graderIds"] = options.GraderIDs
 	}
 	if gitState := resolvedGitState(ctx); gitState != nil {
 		payload["git"] = gitState

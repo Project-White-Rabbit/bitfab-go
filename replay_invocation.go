@@ -31,7 +31,6 @@ var (
 		"TraceIDs":             "trace-ids",
 		"DatasetID":            "dataset-ids",
 		"DatasetIDs":           "dataset-ids",
-		"GraderIDs":            "grader-ids",
 		"CategoryIDs":          "category-ids",
 		"ExperimentGroupID":    "experiment-group-id",
 		"BaselineExperimentID": "baseline-experiment-id",
@@ -39,7 +38,7 @@ var (
 		"MockOverrides":        "mock-override",
 	}
 	buildInvocation       = replayInvocation
-	commaSeparatedIDFlags = map[string]bool{"trace-ids": true, "dataset-ids": true, "grader-ids": true, "category-ids": true}
+	commaSeparatedIDFlags = map[string]bool{"trace-ids": true, "dataset-ids": true, "category-ids": true}
 )
 
 type invocationFlag struct {

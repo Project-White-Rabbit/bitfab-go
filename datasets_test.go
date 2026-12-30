@@ -3,14 +3,12 @@ package bitfab
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
 	"strings"
 	"sync"
 	"testing"
-	"time"
 )
 
 const testDatasetID = "11111111-1111-4111-8111-111111111111"
@@ -22,26 +20,8 @@ func testDataset() map[string]any {
 		"name":             "Refund failures",
 		"description":      nil,
 		"traceCount":       2,
-		"graders":          []any{},
 		"createdAt":        "2026-08-30T00:00:00.000Z",
 		"updatedAt":        "2026-08-30T00:00:00.000Z",
-	}
-}
-
-func testRerun(status string) map[string]any {
-	var result any
-	if status == "completed" {
-		result = map[string]any{"tracesGraded": 2, "gradersRun": 1}
-	}
-	return map[string]any{
-		"id":        "22222222-2222-4222-8222-222222222222",
-		"status":    status,
-		"graderIds": []string{"33333333-3333-4333-8333-333333333333"},
-		"progress":  nil,
-		"result":    result,
-		"error":     nil,
-		"createdAt": "2026-08-30T00:00:00.000Z",
-		"updatedAt": "2026-08-30T00:00:00.000Z",
 	}
 }
 
@@ -452,7 +432,7 @@ func TestDatasets_ListAndGet(t *testing.T) {
 	}
 }
 
-func TestDatasets_MembershipAndGraderEndpoints(t *testing.T) {
+func TestDatasets_MembershipEndpoints(t *testing.T) {
 	server := newDatasetsServer(t, func(datasetRequest) any {
 		return map[string]any{
 			"dataset":       testDataset(),
@@ -469,12 +449,6 @@ func TestDatasets_MembershipAndGraderEndpoints(t *testing.T) {
 	if _, err := client.Datasets.RemoveTraces(ctx, testDatasetID, []string{"t1"}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := client.Datasets.AddGraders(ctx, testDatasetID, []string{"g1"}); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := client.Datasets.RemoveGraders(ctx, testDatasetID, []string{"g1"}); err != nil {
-		t.Fatal(err)
-	}
 
 	base := "/api/sdk/datasets/" + testDatasetID
 	want := []struct {
@@ -483,8 +457,6 @@ func TestDatasets_MembershipAndGraderEndpoints(t *testing.T) {
 	}{
 		{base + "/traces", "traceIds"},
 		{base + "/removeTraces", "traceIds"},
-		{base + "/graders", "graderIds"},
-		{base + "/removeGraders", "graderIds"},
 	}
 	requests := server.recorded()
 	for i, w := range want {
@@ -494,143 +466,6 @@ func TestDatasets_MembershipAndGraderEndpoints(t *testing.T) {
 		if _, ok := requests[i].body[w.key]; !ok {
 			t.Errorf("request %d body = %v, want key %s", i, requests[i].body, w.key)
 		}
-	}
-}
-
-func TestDatasets_RerunGradersPollsUntilCompleted(t *testing.T) {
-	polls := 0
-	server := newDatasetsServer(t, func(r datasetRequest) any {
-		if r.method == http.MethodPost {
-			return map[string]any{"run": testRerun("pending"), "joinedExisting": false}
-		}
-		polls++
-		return map[string]any{"run": testRerun("completed")}
-	})
-	client := NewClient("test-key", WithServiceURL(server.URL))
-
-	result, err := client.Datasets.RerunGraders(context.Background(), testDatasetID, RerunGradersOptions{})
-	if err != nil {
-		t.Fatalf("RerunGraders: %v", err)
-	}
-	if result.Run.Status != GraderRerunCompleted || result.Run.Result == nil || result.Run.Result.TracesGraded != 2 {
-		t.Errorf("result = %+v", result)
-	}
-	requests := server.recorded()
-	if len(requests[0].body) != 0 {
-		t.Errorf("start body = %v, want empty", requests[0].body)
-	}
-	if polls != 1 || requests[1].query != "runId="+testRerun("pending")["id"].(string) {
-		t.Errorf("polls = %d, query = %q", polls, requests[1].query)
-	}
-}
-
-func TestDatasets_RerunGradersReturnsAtOnceWhenStartIsCompleted(t *testing.T) {
-	server := newDatasetsServer(t, func(datasetRequest) any {
-		return map[string]any{"run": testRerun("completed"), "joinedExisting": true}
-	})
-	client := NewClient("test-key", WithServiceURL(server.URL))
-
-	result, err := client.Datasets.RerunGraders(context.Background(), testDatasetID, RerunGradersOptions{
-		GraderIDs: []string{"g1"},
-	})
-	if err != nil {
-		t.Fatalf("RerunGraders: %v", err)
-	}
-	if !result.JoinedExisting || result.Run.Status != GraderRerunCompleted {
-		t.Errorf("result = %+v", result)
-	}
-	requests := server.recorded()
-	if len(requests) != 1 {
-		t.Errorf("requests = %d, want 1", len(requests))
-	}
-	if ids, _ := requests[0].body["graderIds"].([]any); len(ids) != 1 || ids[0] != "g1" {
-		t.Errorf("body = %v", requests[0].body)
-	}
-}
-
-func TestDatasets_RerunGradersReturnsErrorWhenErrored(t *testing.T) {
-	server := newDatasetsServer(t, func(datasetRequest) any {
-		run := testRerun("errored")
-		run["error"] = "grader crashed"
-		return map[string]any{"run": run, "joinedExisting": false}
-	})
-	client := NewClient("test-key", WithServiceURL(server.URL))
-
-	result, err := client.Datasets.RerunGraders(context.Background(), testDatasetID, RerunGradersOptions{})
-	var rerunErr *GraderRerunError
-	if !errors.As(err, &rerunErr) {
-		t.Fatalf("err = %v, want *GraderRerunError", err)
-	}
-	if result != nil || rerunErr.Run.Status != GraderRerunErrored {
-		t.Errorf("result = %+v, run = %+v", result, rerunErr.Run)
-	}
-	if !strings.Contains(err.Error(), testDatasetID) || !strings.Contains(err.Error(), "grader crashed") {
-		t.Errorf("message = %q", err.Error())
-	}
-}
-
-func TestDatasets_RerunGradersReturnsTimeoutError(t *testing.T) {
-	server := newDatasetsServer(t, func(r datasetRequest) any {
-		if r.method == http.MethodPost {
-			return map[string]any{"run": testRerun("pending"), "joinedExisting": false}
-		}
-		return map[string]any{"run": testRerun("running")}
-	})
-	client := NewClient("test-key", WithServiceURL(server.URL))
-
-	result, err := client.Datasets.RerunGraders(context.Background(), testDatasetID, RerunGradersOptions{
-		Timeout: 5 * time.Millisecond,
-	})
-	var timeoutErr *GraderRerunTimeoutError
-	if !errors.As(err, &timeoutErr) {
-		t.Fatalf("err = %v, want *GraderRerunTimeoutError", err)
-	}
-	if result != nil || timeoutErr.Run.Status != GraderRerunRunning {
-		t.Errorf("result = %+v, run = %+v", result, timeoutErr.Run)
-	}
-	if !strings.Contains(err.Error(), "GetGraderRerun") {
-		t.Errorf("message = %q", err.Error())
-	}
-}
-
-func TestDatasets_RerunGradersStopsOnContextCancel(t *testing.T) {
-	server := newDatasetsServer(t, func(datasetRequest) any {
-		return map[string]any{"run": testRerun("pending"), "joinedExisting": false}
-	})
-	client := NewClient("test-key", WithServiceURL(server.URL))
-	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Millisecond)
-	defer cancel()
-
-	started := time.Now()
-	result, err := client.Datasets.RerunGraders(ctx, testDatasetID, RerunGradersOptions{})
-	if !errors.Is(err, context.DeadlineExceeded) || result != nil {
-		t.Fatalf("result = %+v, err = %v", result, err)
-	}
-	if elapsed := time.Since(started); elapsed > 500*time.Millisecond {
-		t.Errorf("returned after %s, want prompt return on cancel", elapsed)
-	}
-}
-
-func TestDatasets_GetGraderRerun(t *testing.T) {
-	server := newDatasetsServer(t, func(r datasetRequest) any {
-		if r.query == "" {
-			return map[string]any{"run": nil}
-		}
-		return map[string]any{"run": testRerun("completed")}
-	})
-	client := NewClient("test-key", WithServiceURL(server.URL))
-	ctx := context.Background()
-
-	active, err := client.Datasets.GetGraderRerun(ctx, testDatasetID, "")
-	if err != nil || active != nil {
-		t.Fatalf("active = %+v, %v", active, err)
-	}
-	byID, err := client.Datasets.GetGraderRerun(ctx, testDatasetID, "r1")
-	if err != nil || byID == nil || byID.Status != GraderRerunCompleted {
-		t.Fatalf("byID = %+v, %v", byID, err)
-	}
-	if server.recorded()[1].query != "runId=r1" {
-		t.Errorf("query = %q", server.recorded()[1].query)
 	}
 }
 

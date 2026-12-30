@@ -102,7 +102,7 @@ const (
 
 // Verdict is the outcome of judging an assertion. VerdictAbstained means the
 // judge could not find the evidence the assertion needs; it counts as a fail.
-// People and graders only ever write VerdictPass or VerdictFail.
+// People only ever write VerdictPass or VerdictFail.
 type Verdict string
 
 const (

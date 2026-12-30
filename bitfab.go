@@ -166,8 +166,6 @@ type Client struct {
 	//
 	// Deprecated: Use Verdicts instead.
 	Labels *VerdictsClient
-	// Graders reads the individual verdicts recorded by automated graders.
-	Graders *GradersClient
 	// Experiments lists and reads experiments and their rollups.
 	Experiments *ExperimentsClient
 }
@@ -311,7 +309,6 @@ func NewClient(apiKey string, opts ...Option) *Client {
 	c.Assertions = &AssertionsClient{httpClient: c.httpClient}
 	c.Verdicts = &VerdictsClient{httpClient: c.httpClient}
 	c.Labels = c.Verdicts
-	c.Graders = &GradersClient{httpClient: c.httpClient}
 	c.Experiments = &ExperimentsClient{httpClient: c.httpClient}
 	startCommitRefResolution()
 	return c

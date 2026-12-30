@@ -10,7 +10,7 @@ import (
 
 func TestResources_InitializedOnClient(t *testing.T) {
 	client := NewClient("test-key")
-	if client.Traces == nil || client.Verdicts == nil || client.Graders == nil {
+	if client.Traces == nil || client.Verdicts == nil {
 		t.Fatal("resource namespaces are missing")
 	}
 }
@@ -39,10 +39,6 @@ func TestResources_PropagateHTTPFailures(t *testing.T) {
 		},
 		"human verdicts": func() error {
 			_, err := client.Verdicts.SaveHuman(ctx, HumanVerdictUpdate{TraceID: "trace", AssertionID: "assertion", Verdict: VerdictFail, Annotation: "failed"})
-			return err
-		},
-		"grader verdicts": func() error {
-			_, err := client.Graders.GetVerdicts(ctx, GetGraderVerdictsParams{TraceIDs: []string{"trace"}})
 			return err
 		},
 	}
