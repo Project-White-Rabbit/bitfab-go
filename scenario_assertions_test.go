@@ -141,3 +141,43 @@ func TestScenarioAssertions_Archive(t *testing.T) {
 		t.Fatalf("request = %+v", request)
 	}
 }
+
+func TestScenarioAssertions_List(t *testing.T) {
+	server := newDatasetsServer(t, func(datasetRequest) any {
+		return map[string]any{
+			"assertions": []any{map[string]any{
+				"id": "a1", "assertion": "Books once", "category_id": "c1",
+				"jitter": map[string]any{
+					"experiments": 8, "differingExperiments": 3,
+				},
+			}},
+			"nextCursor": "next", "hasMore": true,
+		}
+	})
+	client := NewClient("test-key", WithServiceURL(server.URL))
+	dirty := false
+	page, err := client.Assertions.List(context.Background(), ListAssertionsParams{
+		Statuses:         []AssertionStatus{AssertionStatusDraft, AssertionStatusConfirmed},
+		TraceFunctionKey: "book flight",
+		Dirty:            &dirty,
+		Sort:             AssertionSortLeastJitter,
+		Limit:            10,
+		Cursor:           "abc",
+	})
+	if err != nil || !page.HasMore || page.NextCursor == nil || *page.NextCursor != "next" || len(page.Assertions) != 1 {
+		t.Fatalf("List = %+v, %v", page, err)
+	}
+	listed := page.Assertions[0]
+	if listed.ID != "a1" || listed.CategoryID == nil || *listed.CategoryID != "c1" ||
+		listed.Jitter.Experiments != 8 || listed.Jitter.DifferingExperiments != 3 {
+		t.Fatalf("listed = %+v", listed)
+	}
+	if _, err := client.Assertions.List(context.Background(), ListAssertionsParams{}); err != nil {
+		t.Fatal(err)
+	}
+	requests := server.recorded()
+	want := "cursor=abc&dirty=false&limit=10&sort=least_jitter&statuses=draft%2Cconfirmed&traceFunctionKey=book+flight"
+	if requests[0].path != "/api/sdk/assertions" || requests[0].query != want || requests[1].query != "" {
+		t.Fatalf("requests = %+v", requests)
+	}
+}
